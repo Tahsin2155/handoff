@@ -7,6 +7,9 @@ name = "handoff"
 version = "0.1.0"
 description = "A minimal handoff agent skeleton"
 
+[project.optional-dependencies]
+dev = ["pytest"]
+
 [tool.setuptools.packages.find]
 where = ["src"]
 include = ["handoff*"]
