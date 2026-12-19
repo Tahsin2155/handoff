@@ -1,0 +1,1 @@
+print("Handoff is ready.")
