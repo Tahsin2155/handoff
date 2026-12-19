@@ -4,5 +4,6 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
-chat_**
-changes.diff
+changes**.diff
+/workspace
+/bin
