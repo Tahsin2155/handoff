@@ -34,19 +34,22 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 - `tools/middleware.py`: wraps every tool call. Error catching first; later the confirm gate for risky tools, output truncation, timing and logs.
 - Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too.
 
-## Repo state (as of the last commit)
+## Repo state (2026-12-20)
 
 Written and tested:
 
 - `src/handoff/hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0)`. Uses `Popen` + `communicate`, UTF-8 with `errors="replace"`. Never raises: a missing binary or a timeout is reported in `error`, with `exit_code=None`. On timeout the whole process tree is killed with `taskkill /F /T /PID`. (I wrote it.)
 - `src/handoff/contract.py`: `Result(ok, output="", error=None)` and `ToolSpec(name, description, parameters, run, risky=False)`. (I wrote it.)
-- `src/handoff/tools/registry.py`: `ToolRegistry` with `register` (raises `ValueError` on a duplicate name), `get` (returns `None` if unknown) and `call(name, args)` (unknown tool returns a failed `Result` that lists the registered names; otherwise `spec.run(**args)`). (I wrote it.)
-- `tests/test_hands.py` (8 tests, written by Claude) and `tests/test_registry.py` (4 tests, with a `registry` fixture and a `make_echo()` helper, written by me).
-- Last full run on my Windows machine: 12 passed. That was before the middleware work.
+- `src/handoff/tools/registry.py`: `ToolRegistry` with `register` (raises `ValueError` on a duplicate name), `get` (returns `None` if unknown) and `call(name, args)`. An unknown tool returns a failed `Result` that lists the registered names; otherwise it returns `middleware.execute(spec, args)`. (I wrote it.)
+- `src/handoff/tools/middleware.py`: `execute(spec, args) -> Result` runs `spec.run(**args)`. Any `Exception` becomes `Result(ok=False, error="<ExceptionName>: <message>")`. `KeyboardInterrupt` is not caught. Only the error catching is written; the confirm gate, truncation, timing and logs are not. (I wrote it.)
+- `src/handoff/model/base.py`: `ToolCall(call_id, name, args)`, `ModelReply(text="", tool_calls=[])`, `ToolResponse(call_id, result)`, `TurnInput(text="", tool_responses=[])`, and the `ModelClient` Protocol with `generate(turn: TurnInput) -> ModelReply`. (I wrote it.)
+- `src/handoff/model/fake_model.py`: `FakeModel(model_replies)`. Copies the list, records every `TurnInput` in `.turns`, returns the scripted replies in order, raises `RuntimeError("No more scripted replies available.")` when they run out. (I wrote it.) The empty placeholder `tests/fake_model.py` was removed.
+- Tests: `tests/test_hands.py` (8, written by Claude), `tests/test_registry.py` (6, a `registry` fixture and a `make_echo()` helper, written by me), `tests/test_model_base.py` (1, me), `tests/test_fake_model.py` (3, me).
+- Test runs: Claude's Linux sandbox on 2026-12-20 gave 15 passed, 3 skipped (the three timeout tests that need Windows `taskkill`). On my Windows machine everything passed after the middleware step. I have not yet reported a Windows run that includes `model/base.py`, `fake_model.py` and their tests.
 
-Empty files (planned): `config.py`, `core/orchestrator.py`, `core/context.py`, `model/base.py`, `model/interactions.py`, `tools/middleware.py`, `tools/files.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`, `ui/dialogs.py`, `tests/fake_model.py`.
+Empty files (planned): `config.py`, `core/orchestrator.py`, `core/context.py`, `model/interactions.py`, `tools/files.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`, `ui/dialogs.py`, and a stray empty `scratch.py`.
 
-Docs: `README.md` has a table of every file, but it still marks `contract.py` and `registry.py` as planned and doesn't list `test_registry.py`. `AI_INVOLVEMENT.md` has no rows for `contract.py`, `registry.py` or `test_registry.py` yet (I'm editing it myself).
+Docs: `README.md` and `AI_INVOLVEMENT.md` match this state. Claude rewrote `AI_INVOLVEMENT.md` on 2026-12-20, at my request: it is written from Claude's point of view, with me in the third person, and it says who typed what and where the design came from.
 
 Setup: `pip install -e ".[dev]"`, then `pytest`. pyproject has no runtime dependencies yet (`google-genai` and `python-dotenv` come later).
 
@@ -55,10 +58,10 @@ Setup: `pip install -e ".[dev]"`, then `pytest`. pyproject has no runtime depend
 1. [x] `hands.py`
 2. [x] `contract.py`
 3. [x] `tools/registry.py`
-4. [ ] echo tool. So far it only exists as `make_echo()` inside `tests/test_registry.py`. Decide if a real tool file is needed.
-5. [ ] `tests/fake_model.py` (scripted fake model, no network)
-6. [ ] minimal `core/orchestrator.py` against the fake model
-7. [ ] `tools/middleware.py` (starting now), then real tools one by one: files, shell, desktop, browser, screenshot, memory
+4. [x] echo tool: no real tool file, it stays as `make_echo()` in `tests/test_registry.py`
+5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
+6. [ ] minimal `core/orchestrator.py` against the fake model (next)
+7. [ ] the rest of `tools/middleware.py` (error catching is done), then real tools one by one: files, shell, desktop, browser, screenshot, memory
 8. [ ] 5-task benchmark
 9. [ ] Gemini Live API experiment
 
@@ -70,77 +73,40 @@ Setup: `pip install -e ".[dev]"`, then `pytest`. pyproject has no runtime depend
 - Duplicate tool names raise `ValueError` at registration, so a clash fails at startup instead of silently overwriting.
 - An unknown tool name returns a failed `Result` (listing valid names) instead of raising, so the model can correct itself and the loop survives.
 - Convention: `ok=True` means `error is None`; `ok=False` means `error` holds the reason. Python doesn't enforce this.
+- Middleware catches broad `Exception` on purpose: a tool is arbitrary code, we can't list what it raises, and we report the error to the model instead of fixing it. The error text keeps both the exception name and the message, because the model needs the message to retry correctly. The RuntimeError test checks both.
+- Echo is test scaffolding, so there is no `tools/echo.py` (the model would see it in its tool list and waste tokens). `make_echo()` stays in `tests/test_registry.py`; move it to `tests/conftest.py` once a second test file needs it.
+- One way to say "empty": `text` is `""` and `tool_calls` is `[]`, never `None`. The orchestrator can then write `if reply.tool_calls:` with no `None` checks. A list default needs `field(default_factory=list)`, because a plain `[]` would be shared by every instance (dataclasses refuse it with a `ValueError`).
+- `ModelClient` only describes what changes each turn. Setup (system prompt, memory, tool list) goes in the client's constructor. History is not our job: the client chains turns itself (Interactions: previous interaction id). `generate` gets only the new input, either user text or tool results.
+- `FakeModel` is a script plus a recorder, so tests can check what the orchestrator sent. It copies the list it is given (so it never empties the caller's list) and raises `RuntimeError` when the script runs out: the call is valid, the fake just can't answer.
 
-## Where we are: next task (middleware.py)
+## Where we are: next task (orchestrator loop, step 6)
 
-A tool called with wrong or missing arguments raises `TypeError` straight out of `registry.call` and would kill the agent loop. I reproduced this. Plan:
+Plain-words plan first, then I write `core/orchestrator.py` and tests against `FakeModel`; Claude reviews.
 
-1. In `src/handoff/tools/middleware.py`, write `execute(spec: ToolSpec, args: dict) -> Result`. It runs `spec.run(**args)`. On any exception it returns `Result(ok=False, error=...)` with the exception name and message, e.g. `TypeError: ... missing 1 required positional argument: 'text'`.
-2. Use a broad `except Exception` here on purpose. A tool is arbitrary code, we can't list what it might raise, and we are reporting the error to the model rather than handling it. It does not catch `KeyboardInterrupt`. Later also log the full traceback for me.
-3. `registry.call` keeps the unknown-tool check, then calls `middleware.execute` instead of `spec.run` directly. Dependencies: registry imports middleware, middleware imports only `contract`.
-4. Add 2 tests to `tests/test_registry.py`: wrong or missing args gives `ok=False` with `TypeError` in the error; a tool that raises `RuntimeError("boom")` gives `ok=False` with `boom` in the error (use a normal `def` for that tool, since a lambda can't raise).
+1. Send the user's text to the model as `TurnInput(text=...)`.
+2. If the `ModelReply` has `tool_calls`, run each through `registry.call`, wrap each answer as `ToolResponse(call_id, result)`, send them back as `TurnInput(tool_responses=[...])`, and ask again.
+3. If it has none, stop and return the text.
 
-I write the code; Claude reviews. Paste `middleware.py` and the `pytest` result.
+Two questions I still owe an answer to (in plain words, before any code):
+
+- What protects the loop if the model never stops calling tools?
+- What should `run(...)` return: only the final text, or something richer (a test may want the tool calls made, the number of turns, why it stopped)?
+
+Tests use `FakeModel`: script the replies, then assert on `fake.turns`.
 
 ## Small follow-ups (not urgent)
 
-- Fix the indentation inside `make_echo()` in `tests/test_registry.py` (cosmetic).
 - Type the registry dict: `self._tools: dict[str, ToolSpec] = {}`.
-- `.gitignore` has `*.pyc` twice (harmless).
+- `middleware.py`: `{str(e)}` is redundant in an f-string, `{e}` is enough.
+- `FakeModel.generate(self, turn)` has no `TurnInput` hint and `self.turns` has no type. Add them so a type checker can confirm `FakeModel` matches `ModelClient` (Protocols are not enforced at runtime; mypy was not run on the repo).
+- `tests/test_fake_model.py`: fix the typo `test_roder_recording`; in `test_exhausted_script` put the first `generate` call outside the `pytest.raises` block; no test checks that the turn of the failing call is still recorded in `turns`.
+- `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
+- `tests/test_registry.py`: 3 lines have trailing whitespace.
+- `scratch.py` is an empty tracked file: delete it or git-ignore it.
 - `hands.py` after a timeout: we never call `communicate()` again after `taskkill`, so the pipes are not closed explicitly and partial output is lost. Could call it once the tree is dead.
 - Browser launches may need a longer timeout than the 5.0 default; the browser wrapper can pass its own.
-- The tree-kill tests in `test_hands.py` skip when `taskkill` is missing, so they only run on Windows. Claude verified their logic in a Linux sandbox using a fake `taskkill`, not the real one.
-- Update the README status table and `AI_INVOLVEMENT.md`.
+- The three timeout tests in `test_hands.py` skip when `taskkill` is missing, so they only run on Windows. Claude verified their logic in a Linux sandbox using a fake `taskkill`, not the real one.
 
-## Previous response (paste here)
+## Where we stopped
 
-Paste Claude's latest response or my current `middleware.py` below this line, so the new chat sees exactly where we stopped.
-This latest response wasnt replied or worked on
-
-````markdown
-The tests look good. Fixture, helper, loosened assert and clear names all done, 12 passed. Cosmetic only: the lines inside `make_echo` aren't indented one level deeper than `return`. It runs fine, but fix it so the file reads cleanly.
-
-**Your answer is right on what matters:** catch it, turn it into `Result(ok=False)`, and tell the model the cause and the message. The model can read "missing argument 'text'" and retry correctly.
-
-One adjustment on **where** the code lives. Remember the architecture:
-
-```
-registry  ->  middleware  ->  tool
-```
-
-`registry` only looks tools up. `middleware` wraps every call with the shared stuff: error catching now, later the confirm gate for risky tools, output truncation, timing and logs. If you put the `try/except` in `registry.call`, the registry slowly turns into a mix of everything. So `registry.call` will still trigger it, but the catching code goes in `middleware.py`.
-
-**Step 6: catching any error at the tool boundary**
-
-Remember the rule I gave you for `hands.py`: name the exact exception, never a broad `except Exception`, or you hide your own bugs. Here we deliberately break that rule, and here's why it's different:
-
-- In `hands.py` we knew the 2 things that could fail and handled each properly.
-- A tool is arbitrary code. We can't list everything it might raise (`TypeError`, `PermissionError`, `KeyError`, ...). And we're not trying to *fix* the error. We're **reporting** it to the model, which can react.
-- Bugs aren't hidden: the model sees the error text, and later we'll also log the full traceback for you.
-
-Syntax:
-
-```python
-try:
-    ...
-except Exception as e:
-    msg = f"{type(e).__name__}: {e}"
-```
-
-- `as e` gives you the error object.
-- `type(e).__name__` is its class name, like `"TypeError"`.
-- `str(e)` (or `{e}` in an f-string) is its message.
-- `except Exception` does **not** catch `KeyboardInterrupt` (Ctrl+C), so you can still stop the program. That's on purpose.
-
-**Your task**
-
-1. In `src/handoff/tools/middleware.py`, write `def execute(spec: ToolSpec, args: dict) -> Result:`. It runs `spec.run(**args)` and, if anything goes wrong, returns `Result(ok=False, error=...)` with the exception name and message.
-2. Change `registry.call` to use it instead of calling `spec.run` directly. The "unknown tool" check stays in the registry.
-3. Add 2 tests to `test_registry.py`:
-   - Calling echo with missing or wrong args gives `ok=False`, and the error mentions `TypeError`.
-   - A tool whose function raises `RuntimeError("boom")` gives `ok=False`, and the error contains `"boom"`.
-
-For the second test you need a function that raises. A lambda can't, so define a normal `def` inside the test and use it as `run=`.
-
-Run `pytest` and paste the result. Also paste `middleware.py`.
-````
+Step 5 is finished (model interface and fake model, reviewed, tests pass in Claude's Linux sandbox). We then synced Claude's repo copy to my diff and updated `README.md`, `AI_INVOLVEMENT.md` and this file. Next: I commit and push locally, then we start step 6 with the two questions above.

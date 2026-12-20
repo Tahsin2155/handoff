@@ -3,8 +3,8 @@
 Every test launches a tiny Python program with sys.executable, so no external
 binaries are needed.
 
-The two tree-kill tests depend on Windows `taskkill`. They are skipped when
-`taskkill` is not on PATH.
+The three timeout tests depend on Windows `taskkill` (on timeout the whole
+process tree is killed). They are skipped when `taskkill` is not on PATH.
 """
 
 import shutil

@@ -1,4 +1,5 @@
-from ..contract import ToolSpec, Result
+from handoff.contract import ToolSpec, Result
+from handoff.tools.middleware import execute
 
 class ToolRegistry:
     def __init__(self):
@@ -16,4 +17,4 @@ class ToolRegistry:
         if (spec := self.get(name)) is None:
             return Result(ok=False, error=f"Tool with name '{name}' is not registered. Registered tools: {list(self._tools.keys())}")
 
-        return spec.run(**args)
+        return execute(spec, args)
