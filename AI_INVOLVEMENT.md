@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-20). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-21). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -10,7 +10,7 @@ I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teach
 
 ## Who wrote what
 
-"Typed by" means who wrote the lines of code. "Design" says where the ideas came from, as far as I know. Line counts are `wc -l` on 2026-12-20.
+"Typed by" means who wrote the lines of code. "Design" says where the ideas came from, as far as I know. The table and totals below describe the code as of commit `bbc465d` (2026-12-20). Later work is listed after them.
 
 | Part | Typed by | Design and notes |
 |---|---|---|
@@ -32,11 +32,34 @@ I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teach
 | Empty skeleton files, packaging setup | Tahsin | How much AI help went into this was not recorded. |
 | All other source files (`orchestrator.py`, `context.py`, tools, ...) | not written yet | |
 
-In short, right now: **all 123 lines of source code were typed by Tahsin**, but I shaped the design of `model/base.py`, `model/fake_model.py` and `middleware.py`. Of the 212 lines of tests, **97 were typed by Tahsin and 115 by me**. The README, the notes file and this file are mine.
+In short, as of `bbc465d`: **all 123 lines of source code were typed by Tahsin**, but I shaped the design of `model/base.py`, `model/fake_model.py` and `middleware.py`. Of the 212 lines of tests, **97 were typed by Tahsin and 115 by me**. The README, the notes file and this file are mine.
+
+### Added after `bbc465d`
+
+Most of this was built in a chat that ran from 2026-12-20 to 2026-12-21 (the Gemini-client chat). It is a different chat from the one that wrote the sections above, and what follows is first-hand for that chat only. "Typed by Tahsin" means he sent me the code as his own, pasted in the chat; I cannot see his editor. Line counts are `wc -l` on commit `04f2f8f`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `src/handoff/model/gemini_client.py` (83 lines) | Tahsin | `result_to_text`, `parse_reply`, `build_input`, `build_tools` and `GeminiClient`. The plan (pure translation functions, then a thin client) comes from the context notes, so from earlier chats. I reviewed each piece. In his first `GeminiClient` I found three names that don't exist in the SDK (`system_instructions`, `turn_input`, `interaction_id`) and a missing `or ""` in `parse_reply`; he fixed them. Two decisions were his: keeping `or ""` once we saw the SDK never returns `None` on the normal path, and passing `previous_interaction_id=None` on the first call. On the second one he was right and I was wrong: I had told him to leave it out, and I tested it afterwards. |
+| `validate_tool_params` and `ToolSpec.__post_init__` in `contract.py` | Tahsin | He noticed that `parameters` was an unconstrained dict and asked to standardize it. I proposed the rules and wrote the tests first; he wrote the code. |
+| `ToolRegistry.call(tool: ToolCall)` and `list_tools()` in `registry.py` | Tahsin | His own change. It broke four old tests; I updated them and added three. I pointed out that the tool layer now imports from the model layer. |
+| `scripts/probe_interactions.py` (committed version) | Tahsin, from my snippets | I wrote a first version that was never committed. He rewrote it into the script now in the repo. The code of scenarios B, C, D and F comes from snippets I wrote in the chat; he assembled them, ran them against the real API and pasted the output. |
+| `tests/test_gemini_client.py` (259 lines), `tests/test_gemini_generate.py` (148), `tests/test_contract.py` (68) | Claude | I wrote the tests first, checked them against throwaway implementations that I deleted afterwards, and Tahsin wrote the code to pass them. One mistake of mine in these tests: a comment and two cases claimed that SDK 3.x returns `None` for `output_text`. I had repeated that from the docs agent without reading the SDK source. The cases stay as guard tests and the comment now says so. |
+| `tests/fixtures/*.json` | Tahsin's data, shaped by Claude | Four real API responses that Tahsin pasted. I trimmed only the `signature` strings and wrote the files. |
+| `tests/test_registry.py` (81 lines) | Tahsin and Claude | Tahsin's file (58 lines at `bbc465d`). I changed four call sites for the new `call(ToolCall)` and added three `list_tools` tests. |
+| `scratch.py` | Tahsin | Empty in the repo. He used it for the first live run through `GeminiClient` (an echo tool, the registry, a real `genai.Client`) and pasted it to me. |
+
+Still not recorded, so I don't claim either way: the `ToolResponse.name` change in `model/base.py`.
+
+In short, as of `04f2f8f`: every line of source code in this chat's work was typed by Tahsin. The three new test files (475 lines) and the registry test edits (about 23 lines) were typed by me; the fixtures are his data. I wrote no source code that went into the repo from this chat.
+
+On 2026-12-21 I updated `README.md`, `docs/handoff-context.md` and this file, added the `google-genai` dependency to `pyproject.toml`, fixed the SDK version in one test comment, removed the empty `model/interactions.py`, and ran the tests in a Linux sandbox (71 passed, 3 skipped).
 
 ## What I ran, and where
 
-My checks happen in a Linux sandbox only. In this chat I applied Tahsin's diffs there, ran `pytest` (15 passed, 3 skipped on 2026-12-20; the skips are the `taskkill` tests), and broke his code on purpose, in my copy, to see whether his tests would catch it. The broken versions were never delivered. I have never run anything on Windows. Tahsin's own Windows runs are his to report. My claim "tests passed" always names the sandbox.
+**In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.
+
+**In the earlier chat (2026-12-20):** my checks happened in a Linux sandbox only. In that chat I applied Tahsin's diffs there, ran `pytest` (15 passed, 3 skipped on 2026-12-20; the skips are the `taskkill` tests), and broke his code on purpose, in my copy, to see whether his tests would catch it. The broken versions were never delivered. I have never run anything on Windows. Tahsin's own Windows runs are his to report. My claim "tests passed" always names the sandbox.
 
 ## Teaching
 
@@ -45,6 +68,8 @@ I explained the concepts in chat while Tahsin built each file, one concept per s
 ## How code from me arrives
 
 I never commit. When I write code, it comes as a git diff that Tahsin reviews, applies locally and pushes. This file and the docs update are also diffs. The only things I wrote that go into the repo in this chat are `docs-update.diff` and this file.
+
+In the Gemini-client chat the same rule held: the tests came as diffs (`gemini-client-tests`, `probe-script`, `real-shape-tests`, `build-input-tests`, `build-tools-tests`, `contract-tests`, `generate-tests`, `generate-tests-none-fix` and `registry-tests`), and this docs sync is a diff too. Tahsin applied each one himself and made the commits.
 
 ## Handoff v1
 

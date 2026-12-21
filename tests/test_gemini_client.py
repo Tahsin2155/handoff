@@ -27,7 +27,7 @@ def test_result_to_text_ok_with_empty_output_has_only_ok():
 
 
 # ---------- parse_reply ----------
-# Fakes mimic SDK 2.3.0 shape: interaction.steps, interaction.output_text,
+# Fakes mimic SDK 3.12.0 shape: interaction.steps, interaction.output_text,
 # step.type, function_call step has .id .name .arguments (dict).
 
 def fn_call(call_id, name, **args):

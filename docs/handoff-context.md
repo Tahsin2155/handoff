@@ -1,6 +1,6 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-20. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-21. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
@@ -9,6 +9,7 @@ Last updated: 2026-12-20. Paste this whole file into a new chat to continue.
 - Be honest. Don't claim tests passed without running them, and say where they ran (Linux sandbox vs my Windows machine). Informal, concise.
 - For Gemini API facts (parameters, response shapes, SDK names) I have another agent with direct access to the Gemini docs. Don't guess: give me direct, self-contained questions to pass to it, then build from its answers. Treat API details as unverified until they run against my key (Claude's sandbox can't call Gemini).
 - Say plainly which parts of the project are written by AI. I keep `AI_INVOLVEMENT.md` for that.
+- For the Gemini client we worked tests-first: Claude wrote the tests and checked them against a throwaway implementation that it then deleted; I wrote the code until they passed. I can ask for that again.
 
 ## Project
 
@@ -35,29 +36,28 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 - `tools/middleware.py`: wraps every tool call. Error catching first; later the confirm gate for risky tools, output truncation, timing and logs.
 - Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too.
 
-## Repo state (2026-12-20)
+## Repo state (2026-12-21)
+
+Checked against commit `04f2f8f`. The source code is unchanged since `b0ad865`; the later commit only touched docs, `pyproject.toml`, one test comment and removed the empty `model/interactions.py`.
 
 Written and tested:
 
-- `src/handoff/hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0)`. Uses `Popen` + `communicate`, UTF-8 with `errors="replace"`. Never raises: a missing binary or a timeout is reported in `error`, with `exit_code=None`. On timeout the whole process tree is killed with `taskkill /F /T /PID`. (I wrote it.)
-- `src/handoff/contract.py`: `Result(ok, output="", error=None)` and `ToolSpec(name, description, parameters, run, risky=False)`. (I wrote it.)
-- `src/handoff/tools/registry.py`: `ToolRegistry` with `register` (raises `ValueError` on a duplicate name), `get` (returns `None` if unknown) and `call(name, args)`. An unknown tool returns a failed `Result` that lists the registered names; otherwise it returns `middleware.execute(spec, args)`. (I wrote it.)
-- `src/handoff/tools/middleware.py`: `execute(spec, args) -> Result` runs `spec.run(**args)`. Any `Exception` becomes `Result(ok=False, error="<ExceptionName>: <message>")`. `KeyboardInterrupt` is not caught. Only the error catching is written; the confirm gate, truncation, timing and logs are not. (I wrote it.)
-- `src/handoff/model/base.py`: `ToolCall(call_id, name, args)`, `ModelReply(text="", tool_calls=[])`, `ToolResponse(call_id, name, result)`, `TurnInput(text="", tool_responses=[])`, and the `ModelClient` Protocol with `generate(turn: TurnInput) -> ModelReply`. (I wrote it.)
-- `src/handoff/model/fake_model.py`: `FakeModel(model_replies)`. Copies the list, records every `TurnInput` in `.turns`, returns the scripted replies in order, raises `RuntimeError("No more scripted replies available.")` when they run out. (I wrote it.) The empty placeholder `tests/fake_model.py` was removed.
-- Tests: `tests/test_hands.py` (8, written by Claude), `tests/test_registry.py` (6, a `registry` fixture and a `make_echo()` helper, written by me), `tests/test_model_base.py` (1, me), `tests/test_fake_model.py` (3, me).
-- Test runs: the repo was last committed as `bbc465d` ("feat: add middleware, ModelClient interface and FakeModel"). Claude's Linux sandbox gave 15 passed, 3 skipped at that commit (the three timeout tests need Windows `taskkill`). After adding `ToolResponse.name` I ran all 18 tests on my Windows machine and they passed (Claude has not seen that diff).
+- `hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0)`. Never raises for a missing binary or a timeout. On timeout the process tree is killed with `taskkill /F /T /PID`.
+- `contract.py`: `Result`, `ToolSpec`, and `validate_tool_params`, which `ToolSpec` runs on creation (a bad parameter schema raises `ValueError`).
+- `tools/registry.py`: `register`, `get`, `call(tool: ToolCall) -> Result`, `list_tools()` (returns a copy).
+- `tools/middleware.py`: error catching only. No confirm gate, truncation, timing or logs yet.
+- `model/base.py`: `ToolCall`, `ModelReply`, `ToolResponse` (with `name`), `TurnInput`, `ModelClient`.
+- `model/fake_model.py`: `FakeModel`.
+- `model/gemini_client.py`: `result_to_text`, `parse_reply`, `build_input`, `build_tools` and `GeminiClient(client, model, system_instruction, tools)`. `generate` calls the real API when the client passed in is a real `genai.Client()`. It still prints the interaction id (marked as testing).
+- `scripts/probe_interactions.py`: live probe (reads `GEMINI_API_KEY`, model `gemini-3.5-flash-lite`). `tests/fixtures/` holds four responses captured on 2026-12-20 with google-genai 3.12.0.
+- Live run through our own code (reported by me on 2026-12-21; it is not recorded in the repo): an uncommitted `scratch.py` registered an echo tool in `ToolRegistry`, built `GeminiClient` with `registry.list_tools()`, sent a text turn, ran the returned calls with `registry.call(call)` and sent the `ToolResponse`s back. It worked against the real API (model `gemini-3.1-flash-lite`, key in `GENAI_API_KEY`). `scratch.py` is empty in the repo.
 
-In progress, my local work, not committed and not yet seen by Claude as a diff:
+Test runs of this code:
 
-- `ToolResponse.name` added to `model/base.py`: the Interactions API wants the tool name on every `function_result` (see Decisions).
-- `model/interactions.py` has a first draft of `result_to_text(result: Result) -> str` (builds a dict with `ok`, plus `output` and `error` only when they are not empty). Known bug: it returns `str(dict)`, which is Python repr, not JSON (single quotes, `True`). Fix: `json.dumps`. No tests yet.
+- Linux sandbox (Claude, google-genai 3.12.0, 2026-12-21, on `04f2f8f`): 71 passed, 3 skipped. The skips are the `taskkill` timeout tests.
+- Windows (my machine, reported by me just before committing `b0ad865`; Claude did not run it): 74 passed, so the 3 timeout tests pass there.
 
-Empty files (planned): `config.py`, `core/orchestrator.py`, `core/context.py`, `model/interactions.py`, `tools/files.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`, `ui/dialogs.py`, and a stray empty `scratch.py`.
-
-Docs: `README.md` and `AI_INVOLVEMENT.md` match this state. Claude rewrote `AI_INVOLVEMENT.md` on 2026-12-20, at my request: it is written from Claude's point of view, with me in the third person, and it says who typed what and where the design came from.
-
-Setup: `pip install -e ".[dev]"`, then `pytest`. pyproject has no runtime dependencies yet (`google-genai` and `python-dotenv` come later).
+Empty files (planned): `config.py`, `core/orchestrator.py`, `core/context.py`, `tools/files.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`, `ui/dialogs.py`. Also a stray empty `scratch.py`.
 
 ## Build order
 
@@ -66,8 +66,8 @@ Setup: `pip install -e ".[dev]"`, then `pytest`. pyproject has no runtime depend
 3. [x] `tools/registry.py`
 4. [x] echo tool: no real tool file, it stays as `make_echo()` in `tests/test_registry.py`
 5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
-6. [ ] `model/interactions.py`: the real Gemini Interactions client (in progress, next). Order changed on 2026-12-20: the API's response format is fixed, so the interface is checked against it before the loop is built
-7. [ ] `core/orchestrator.py` against the fake model (design settled, see Decisions)
+6. [x] `model/gemini_client.py`: the real Gemini Interactions client. Order changed on 2026-12-20: the API's response format is fixed, so the interface is checked against it before the loop is built
+7. [ ] (next) `core/orchestrator.py` against the fake model (design settled, see Decisions)
 8. [ ] the rest of `tools/middleware.py` (error catching is done), then real tools one by one: files, shell, desktop, browser, screenshot, memory
 9. [ ] 5-task benchmark
 10. [ ] Gemini Live API experiment
@@ -86,46 +86,55 @@ Setup: `pip install -e ".[dev]"`, then `pytest`. pyproject has no runtime depend
 - `ModelClient` only describes what changes each turn. Setup (system prompt, memory, tool list) goes in the client's constructor. History is not our job: the client chains turns itself (Interactions: previous interaction id). `generate` gets only the new input, either user text or tool results.
 - `FakeModel` is a script plus a recorder, so tests can check what the orchestrator sent. It copies the list it is given (so it never empties the caller's list) and raises `RuntimeError` when the script runs out: the call is valid, the fake just can't answer.
 
+- Gemini client tests: `tests/test_gemini_client.py` tests the translation functions with fakes and with real `Interaction` objects built from `tests/fixtures/*.json` through `Interaction.model_validate` (a private SDK path, `google.genai._gaos.types.interactions`, so those golden tests skip if the path moves). `tests/test_gemini_generate.py` uses a `FakeSDK` that records the keyword arguments of `create()`.
+- `ToolSpec.parameters` is validated when the spec is created, because Gemini needs the JSON-schema object shape and a bad dict would only fail at the first live call. Rules: a dict, `type == "object"`, `properties` is a dict, every property is a dict with a `type`, `required` (optional) is a list of strings that name existing properties, and the error names the tool. I raised the problem; Claude proposed the rules; I wrote `validate_tool_params`. Unchecked against the live API: a tool with no arguments (`{"type": "object", "properties": {}}`).
 - Orchestrator limit (design settled in plain words, not coded yet). Count tool calls per `run()`; the limit is a constructor parameter (e.g. `max_tool_calls=20`, default from `config.py`) so a test can pass 2. Check the budget before running a batch: if `used + len(reply.tool_calls)` would exceed it, run none of that batch (all-or-nothing) and answer every pending call with a failed `Result` that names the tool ("not run: tool call limit reached"). Every `ToolCall` must be answered, because the client chains turns by id. Then the model replies once and can ask me whether to continue. My next `run(user_text)` starts a fresh counter; the model re-issues calls itself, nothing is replayed automatically.
 - `run()` returns `Result`. Normal finish: `ok=True, output=<final text>`. Limit hit: `ok=False, output=<the model's text>, error="tool call limit reached"` (`output` keeps the model's question to me). Known gap: if the model still asks for tools after the notice, we stop and return the limit `Result`, and those calls stay unanswered. `TurnInput` can already hold text and tool responses together, so a later fix is possible.
-- Interactions API facts, from the docs agent (it checked SDK 3.12.0; I run 2.3; the API is Beta):
+- Interactions API facts, from the docs agent (it checked SDK 3.12.0, and the probes showed 3.12.0 too; the API is Beta):
   - `input` can be a string, a list of Content items, or a list of Steps; a list is all Content or all Steps, no mixing.
   - A `function_call` step has `id`, `name`, `arguments` (a dict). Parallel calls give several steps.
-  - A `function_result` item has `call_id`, `name` (treat as required) and `result` (a string, a list of content parts like `[{"type": "text", "text": ...}]`, or a dict). There is an optional `is_error` flag; how the model treats it is not documented.
+  - A `function_result` item has `call_id`, `name` (treat as required) and `result` (a string, a list of content parts like `[{"type": "text", "text": ...}]`, or a dict). `is_error` is an optional boolean saying the tool call ended in an error.
   - Send one result per call, in order. Mixing user text with `function_result` in one call is undocumented. Behavior for missing call ids is undocumented.
-  - `output_text` is `None` when the reply has only function calls.
+  - `output_text` is `""` when the reply has only function calls (the probes showed this; the docs agent had said `None`). The SDK computes it from the steps; the API does not send it. In the SDK source it is always a string on the normal path, and `None` can only come from an object built with `model_construct` (the deferred streaming path). So the `or ""` in `parse_reply` is a guard, not a fix for something seen.
+  - Seen in real responses (probes B, C, D, F): a `thought` step (only `type` and `signature`) comes first, then `function_call` steps or a `model_output` step whose `content` is a list of text parts. `status` is `requires_action` when the model wants tool results and `completed` otherwise. Steps are objects (`ThoughtStep`, `FunctionCallStep`, `ModelOutputStep`) and `step.type` works.
+  - Probe F (real API, 2026-12-21): a `function_result` with `is_error: true` is accepted. The model said the tool crashed, but the result text said that too, so the effect of the flag itself is not isolated.
+  - `create()` keyword names on SDK 3.12.0: `model`, `input`, `previous_interaction_id`, `system_instruction` (singular, a string) and `tools`. Wrong names raise `TypeError` inside the SDK.
+  - `previous_interaction_id=None` on the first call is fine: Claude captured the request body against a local stub server and the SDK drops `None` (SDK 3.12.0; it never sends a literal null). `GeminiClient` relies on this.
   - In stateful mode (`previous_interaction_id`) nothing is needed for thought signatures. `tools` and `system_instruction` are interaction-scoped, so re-send them every turn.
   - A tool declaration is flat: `{"type": "function", "name", "description", "parameters"}`, the same three fields as our `ToolSpec`.
   - Interactions are stored by default; retention is 55 days on the paid tier and 1 day on the free tier. After that the chain breaks. Model names differ between doc pages: check my own docs and keep the model name in config.
-- Plan for `model/interactions.py`: pure translation functions that need no network, then a thin client. `result_to_text` (our `Result` to JSON text), `build_input(turn)` (only text: a plain string; only tool responses: one `function_result` per response, in order, with `is_error = not ok`; both or neither: `ValueError`, because the orchestrator never sends both and mixing is undocumented), `parse_reply(interaction)` (`text` is `output_text or ""`, one `ToolCall` per `function_call` step, other step types ignored), a function that turns `ToolSpec`s into declarations. Then `generate` calls `client.interactions.create`, stores the new interaction id inside the client and re-sends tools and system instruction. The wire format stays in this one file; convert `None` to `""` at this edge so the rest of the code never sees it.
+- Design of `model/gemini_client.py` (built as planned): pure translation functions that need no network, then a thin client. `result_to_text` (our `Result` to JSON text), `build_input(turn)` (only text: a plain string; only tool responses: one `function_result` per response, in order, with `is_error = not ok`; both or neither: `ValueError`, because the orchestrator never sends both and mixing is undocumented), `parse_reply(interaction)` (`text` is `output_text or ""`, one `ToolCall` per `function_call` step, other step types ignored), a function that turns `ToolSpec`s into declarations. Then `generate` calls `client.interactions.create`, stores the new interaction id inside the client and re-sends tools and system instruction. The wire format stays in this one file; `parse_reply` still turns a `None` into `""` at this edge, as a guard.
 
-## Where we are: next task (Interactions client, step 6)
+## Where we are: next task (orchestrator, step 7)
 
-1. Fix `result_to_text` to use `json.dumps`. Tests: `ok=True` with a `"` inside `output`, and `ok=False`; check with `json.loads` that the result parses and equals the expected dict.
-2. Write `parse_reply(interaction) -> ModelReply`. Tests with `types.SimpleNamespace` fakes: text only; only function calls with `output_text=None` gives `text == ""`; two parallel calls keep their order; a `thought` step is ignored.
-3. Write `build_input(turn)` with the rules above, plus tests.
-4. Tool declarations from `ToolSpec`, plus tests.
-5. The thin client `generate`. Run it on my machine with a real key (Claude can't call Gemini from its sandbox). Things to check there: the attribute names on SDK 2.3, what the API does with a missing call id, whether `is_error` changes the model's behavior, and the `previous_interaction_id` chain over several turns.
-
-Then step 7: the orchestrator, using the limit design above. Tests with `FakeModel`: a plain text reply (`ok=True`, one turn recorded); one tool call then text (the second recorded turn has a `ToolResponse` with the right `call_id`, `name` and result); the limit with `max_tool_calls=2` and a reply asking for 3 calls (every response is `ok=False` and names the tool, final `Result` is `ok=False` with the model's text in `output`). `make_echo()` gets a second user there, so move it to `tests/conftest.py` at that point.
+Build `core/orchestrator.py` using the limit design above. Tests with `FakeModel`: a plain text reply (`ok=True`, one turn recorded); one tool call then text (the second recorded turn has a `ToolResponse` with the right `call_id`, `name` and result); the limit with `max_tool_calls=2` and a reply asking for 3 calls (every response is `ok=False` and names the tool, final `Result` is `ok=False` with the model's text in `output`). `make_echo()` gets a second user there, so move it to `tests/conftest.py` at that point.
 
 ## Small follow-ups (not urgent)
 
 - Type the registry dict: `self._tools: dict[str, ToolSpec] = {}`.
 - `middleware.py`: `{str(e)}` is redundant in an f-string, `{e}` is enough.
-- `FakeModel.generate(self, turn)` has no `TurnInput` hint and `self.turns` has no type. Add them so a type checker can confirm `FakeModel` matches `ModelClient` (Protocols are not enforced at runtime; mypy was not run on the repo).
 - `tests/test_fake_model.py`: fix the typo `test_roder_recording`; in `test_exhausted_script` put the first `generate` call outside the `pytest.raises` block; no test checks that the turn of the failing call is still recorded in `turns`.
 - `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
 - `tests/test_registry.py`: 3 lines have trailing whitespace.
 - `scratch.py` is an empty tracked file: delete it or git-ignore it.
+- Remove the debug `print` in `GeminiClient.generate`.
+- `gemini_client.py`: `build_input` ends with a redundant `if turn.tool_responses:` (only tool responses can reach it, and the function can fall off the end); two lines have trailing whitespace (14 and 52); `build_tools(spec: ...)` takes a list, so rename the parameter to `specs`; `from google import genai` is only for a type hint, so importing the module needs the SDK installed.
+- `contract.py`: the loop variable `property` in `validate_tool_params` shadows a built-in (use `prop`), and the final bare `return` is redundant.
+- Save the live echo run as a committed script (for example `scripts/live_echo.py`) so it can be repeated, then delete the empty `scratch.py`.
+- Decide what `GeminiClient.generate` does when an interaction is not `completed` or `requires_action` (never seen yet), once the orchestrator exists.
+- `tools/registry.py` imports `ToolCall` from `model/base.py`, so the tool layer now depends on the model layer. Keep it on purpose, or move `ToolCall` to `contract.py`.
 - `hands.py` after a timeout: we never call `communicate()` again after `taskkill`, so the pipes are not closed explicitly and partial output is lost. Could call it once the tree is dead.
 - Browser launches may need a longer timeout than the 5.0 default; the browser wrapper can pass its own.
 - The three timeout tests in `test_hands.py` skip when `taskkill` is missing, so they only run on Windows. Claude verified their logic in a Linux sandbox using a fake `taskkill`, not the real one.
 
-- `model/interactions.py` must keep the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
+- `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
 - Put the tool-call limit and the model name in `config.py`.
-- `FakeModel.generate` and the real client should both have `TurnInput`/`ModelReply` hints so a type checker (mypy, not installed yet) can confirm they match `ModelClient`.
+- `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
 
-Session of 2026-12-20. Done and committed as `bbc465d`: steps 1 to 5. After that commit I added `ToolResponse.name` (18 tests pass on my Windows machine) and started `result_to_text` in `model/interactions.py`. We settled the orchestrator limit design in words and then changed the order: the Interactions client comes first so the interface is built against the real API. The docs agent answered the six API questions (see Decisions). Next session: fix `result_to_text`, write `parse_reply`, `build_input` and the declarations with offline tests, then the thin client, then the orchestrator. Docs were updated at the end of this session; I commit and push locally. `AI_INVOLVEMENT.md` is mine to edit.
+Committed: steps 1 to 6 as `b0ad865` (including schema validation in `contract.py`), then a docs commit `04f2f8f`. Probe findings that are backed by the fixtures: single and parallel calls, sending results back with `previous_interaction_id`, and `output_text == ""` on call-only turns. Probes run only by hand and not saved as fixtures: `is_error` accepted (probe F), and the live echo run through `GeminiClient` described under Repo state.
+
+Not confirmed: what happens with a missing call id; what a failed or incomplete interaction looks like (every response so far was `completed` or `requires_action`); whether `is_error` changes the model's behaviour; and a committed, repeatable live run (the one that worked lived in an uncommitted `scratch.py`).
+
+Docs refreshed on 2026-12-21 and synced again after the Gemini-client work. Next: the orchestrator.
