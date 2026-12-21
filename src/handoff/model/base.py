@@ -16,6 +16,7 @@ class ModelReply:
 @dataclass
 class ToolResponse:
     call_id : str
+    name : str
     result: Result
 
 @dataclass

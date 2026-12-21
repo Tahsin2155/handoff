@@ -2,7 +2,7 @@
 
 Handoff v2 is a modular agent harness for Windows: it gives an AI model a working environment (shell, files, a browser, the desktop) and runs the loop of *ask the model, run its tool calls, feed the results back*.
 
-**Status: early.** Written and tested: `hands.py`, the tool contract (`contract.py`), the tool registry, the error-catching part of the middleware, and the model interface with a scripted fake model. Everything else (orchestrator, context, config, the real tools, the Gemini client, UI) is still an empty file. This README describes what each file *will* do, and marks what is actually done.
+**Status: early.** Written and tested: `hands.py`, the tool contract (`contract.py`), the tool registry, the error-catching part of the middleware, and the model interface with a scripted fake model. Everything else (orchestrator, context, config, the real tools, the Gemini client, UI) is still an empty file; the Gemini Interactions client is being written next. This README describes what each file *will* do, and marks what is actually done.
 
 Handoff v1 (a Gemini computer-use agent) lives on the `main` branch. v2 is a rebuild on the `handoffv2` branch, not a patch of v1.
 
@@ -53,9 +53,9 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
 | `src/handoff/core/orchestrator.py` | planned | The agent loop: send context to the model, run the tool calls it asks for, feed the results back, repeat until the model is done or a limit is hit. |
 | `src/handoff/core/context.py` | planned | Builds what the model sees: system prompt, memory and preferences, conversation history. |
-| `src/handoff/model/base.py` | **done** | The model interface and the data that crosses it. `ModelClient` (a `Protocol` with one method, `generate(turn) -> ModelReply`), `TurnInput` (user text and/or `ToolResponse` list), `ToolResponse` (a `call_id` plus a `Result`), `ModelReply` (text and a list of `ToolCall`) and `ToolCall` (`call_id`, `name`, `args`). An empty text is `""` and no tool calls is `[]`, never `None`. |
+| `src/handoff/model/base.py` | **done** | The model interface and the data that crosses it. `ModelClient` (a `Protocol` with one method, `generate(turn) -> ModelReply`), `TurnInput` (user text and/or `ToolResponse` list), `ToolResponse` (a `call_id`, the tool `name` and a `Result`), `ModelReply` (text and a list of `ToolCall`) and `ToolCall` (`call_id`, `name`, `args`). An empty text is `""` and no tool calls is `[]`, never `None`. |
 | `src/handoff/model/fake_model.py` | **done** | `FakeModel`: a scripted model for tests, no network. It returns the `ModelReply` objects it was given, in order, records every `TurnInput` it receives in `turns`, and raises `RuntimeError` when the script runs out. |
-| `src/handoff/model/interactions.py` | planned | `ModelClient` for the Gemini Interactions API. A Live API client is planned later behind the same interface. |
+| `src/handoff/model/gemini_client.py` | planned (first function in progress) | `ModelClient` for the Gemini Interactions API. Plan: small pure functions that translate between our types and the API's (our `Result` to JSON text, a `TurnInput` to the API `input`, an API reply to a `ModelReply`, `ToolSpec`s to tool declarations), tested without a network, plus a thin client that keeps the interaction id and re-sends the tools and system instruction each turn. A Live API client is planned later behind the same interface. |
 | `src/handoff/tools/registry.py` | **done** | `ToolRegistry`: `register` a `ToolSpec` (a duplicate name raises `ValueError`), `get` one by name, and `call(name, args)`, which runs it through the middleware. An unknown name returns a failed `Result` that lists the registered tools. Handing the specs to the model is not written yet. |
 | `src/handoff/tools/middleware.py` | partial | `execute(spec, args)` runs a tool and turns any exception (wrong arguments, a tool that crashes) into a failed `Result` with the exception name and message, so the agent loop survives. Planned: confirmation gate for risky tools, output truncation, timing and logging. |
 | `src/handoff/tools/files.py` | planned | Read and write files inside the working directory only. |
@@ -100,7 +100,8 @@ The three timeout tests in `test_hands.py` need Windows `taskkill`, and two of t
 3. [x] `tools/registry.py`
 4. [x] an echo tool, to test the plumbing: no real tool file, it lives as `make_echo()` in `tests/test_registry.py`
 5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
-6. [ ] minimal `core/orchestrator.py`, tested against the fake model
-7. [ ] the rest of `tools/middleware.py` (error catching is done), then the real tools one by one (files, shell, desktop, browser, screenshot, memory)
-8. [ ] a 5-task benchmark
-9. [ ] Gemini Live API experiment
+6. [ ] `model/interactions.py`: the real Gemini Interactions client (in progress; built before the orchestrator so the interface fits the API's fixed response format)
+7. [ ] minimal `core/orchestrator.py`, tested against the fake model, with a per-run limit on tool calls
+8. [ ] the rest of `tools/middleware.py` (error catching is done), then the real tools one by one (files, shell, desktop, browser, screenshot, memory)
+9. [ ] a 5-task benchmark
+10. [ ] Gemini Live API experiment

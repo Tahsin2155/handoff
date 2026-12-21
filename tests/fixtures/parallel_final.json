@@ -1,0 +1,43 @@
+{
+  "status": "completed",
+  "continuation_ids": [
+    "v1_fin"
+  ],
+  "created": "2026-12-20T17:08:27Z",
+  "id": "v1_fin",
+  "model": "gemini-3.5-flash-lite",
+  "output_text": "I have successfully called echo twice with the messages \"first\" and \"second\".",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "signature": "EqMBCqABAVj-signature-trimmed",
+      "type": "thought"
+    },
+    {
+      "content": [
+        {
+          "text": "I have successfully called echo twice with the messages \"first\" and \"second\".",
+          "type": "text"
+        }
+      ],
+      "type": "model_output"
+    }
+  ],
+  "updated": "2026-12-20T17:08:27Z",
+  "usage": {
+    "initial_input_tokens": 124,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 124
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_input_tokens": 124,
+    "total_output_tokens": 16,
+    "total_thought_tokens": 0,
+    "total_tokens": 140,
+    "total_tool_use_tokens": 0
+  },
+  "object": "interaction"
+}
