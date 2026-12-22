@@ -79,6 +79,6 @@ class GeminiClient:
             input=build_input(turn)
         )
         self.previous_interaction_id = interaction.id
-        print(f"Interaction ID: {self.previous_interaction_id}") # just for some testing purposes
+        # print(f"Interaction ID: {self.previous_interaction_id}") # just for some testing purposes
         return parse_reply(interaction)
 
