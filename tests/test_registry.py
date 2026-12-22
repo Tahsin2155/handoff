@@ -2,20 +2,7 @@ import pytest
 from handoff.contract import Result, ToolSpec
 from handoff.model.base import ToolCall
 from handoff.tools.registry import ToolRegistry
-
-def make_echo() -> ToolSpec:
-    return ToolSpec(
-        name="echo",
-        description="repeat text",
-        parameters={"type": "object", "properties": {"text": {"type": "string"}}},
-        run=lambda text: Result(ok=True, output=text),
-    )
-
-@pytest.fixture
-def registry():
-    r = ToolRegistry()
-    r.register(make_echo())
-    return r
+from conftest import make_echo
 
 def test_tool_call(registry):
     result = registry.call(ToolCall("c1", "echo", {"text": "Hello, World!"}))

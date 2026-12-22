@@ -3,6 +3,7 @@ import json
 from handoff.contract import ToolSpec
 from handoff.model.base import ModelReply, ToolCall, TurnInput
 from google import genai
+from google.genai._gaos.types.interactions.interaction import Interaction
 
 def result_to_text(result: Result) -> str:
     payload : dict  = {}
@@ -14,7 +15,7 @@ def result_to_text(result: Result) -> str:
     
     return json.dumps(payload)
 
-def parse_reply(interaction) -> ModelReply:
+def parse_reply(interaction: Interaction) -> ModelReply:
     tool_calls = []
     text = interaction.output_text or ""
     for step in interaction.steps:
@@ -70,7 +71,7 @@ class GeminiClient:
         self.previous_interaction_id = None
 
     def generate(self, turn : TurnInput) -> ModelReply:
-        interaction = self.client.interactions.create(
+        interaction: Interaction = self.client.interactions.create(
             model=self.model,
             system_instruction=self.system_instruction,
             tools=self.tools,
