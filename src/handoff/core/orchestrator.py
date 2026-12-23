@@ -2,6 +2,18 @@ from handoff.tools.registry import ToolRegistry
 from handoff.model.base import ToolResponse, TurnInput, ModelClient
 from handoff.contract import Result
 
+def _log_tool_call(call, resp: Result):
+    details = [
+        f"\n--- Tool: {call.name} - {call.call_id} ---",
+        f"Arguments: {call.args}",
+        f"Status: {'OK' if resp.ok else 'FAILED'}",
+    ]
+    if resp.output:
+        details.extend(["Output:", resp.output[:100]])
+    if resp.error:
+        details.append(f"Error: {resp.error}")
+    print("\n".join(details))
+
 class Orchestrator:
     def __init__(self, model: ModelClient, registry: ToolRegistry, max_tool_calls=20):
         self.model = model
@@ -13,29 +25,36 @@ class Orchestrator:
         reply = self.model.generate(TurnInput(text=user_input))
         limit_hit = False
 
-        # shortcut: two known gaps, fix when testing with the real model.
-        # 1. A reply with no text and no tool calls crashes (tool_responses is unset),
-        #    or on a later turn resends the old results.
-        # 2. If the model keeps requesting tools after the limit, the loop never ends.
-        #    Allow one reply after the refusal, then stop.
         while True:
 
+            tool_responses = []
             if reply.tool_calls:
-                tool_responses = []
+
+                if limit_hit:
+                    return Result(ok=False, output=(reply.text if reply.text else "The model exceeded the tool call limit, but still tried to continue make tool calls. \n**Orchestration loop stopped forcefully**"), error="tool call limit reached")
+                
                 for call in reply.tool_calls:
                     if remaining_calls <= 0:
-                        tool_responses.append(ToolResponse(call.call_id, call.name, Result(ok=False, error="tool call limit reached")))
+                        tool_responses.append(resp:=ToolResponse(call.call_id, call.name, Result(ok=False, error="tool call limit reached"))) # remove `resp:=` later, just for development phase
                         limit_hit = True
+
                     else:
-                        tool_responses.append(ToolResponse(call.call_id, call.name, self.registry.call(call)))
+                        tool_responses.append(resp:=ToolResponse(call.call_id, call.name, self.registry.call(call))) # remove `resp:=` later, just for development phase
                         remaining_calls -= 1
-            if reply.text: print(reply.text)
+
+                    _log_tool_call(call, resp.result) # remove `_log_tool_call` later, just for development phase
+
+            if reply.text:
+                print(f"\n--- Assistant ---\n{reply.text}\n")
 
             if reply.text and (not reply.tool_calls):
                 if limit_hit:
                     return Result(ok=False, output=reply.text, error="tool call limit reached")
                 else:
                     return Result(ok=True, output=reply.text)
+
+            if (not reply.text) and (not reply.tool_calls):
+                return Result(ok=False, error="model returned empty reply")
             
             turn = TurnInput(tool_responses=tool_responses)
             reply = self.model.generate(turn)

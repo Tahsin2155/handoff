@@ -36,7 +36,11 @@ def make_read_file(work_dir: str = "workspace") -> ToolSpec:
 
         target = _confined_path(root, path)
 
-        return Result(True, output=target.read_text(encoding="utf-8"))
+        with target.open("r", encoding="utf-8") as f:
+            text = f.read(20000)
+            if f.read(1):
+                text += "\n\n(Truncated to 20000 characters)"
+        return Result(True, output=text)
         
     return ToolSpec(
         name="read_file",

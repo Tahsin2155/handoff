@@ -3,8 +3,11 @@ from handoff.tools.registry import ToolRegistry
 from handoff.tools.files import make_read_file, make_tree_dir
 from handoff.model.gemini_client import GeminiClient
 from handoff.core.orchestrator import Orchestrator
+from google.genai import types
 
-client = genai.Client()
+client = genai.Client(
+    http_options=types.HttpOptions(timeout=30_000)  # milliseconds
+)
 
 workspace = "workspace"
 
@@ -20,6 +23,16 @@ while True:
     user_input = input("User: ")
     if user_input.lower() in ["exit", "quit"]:
         break
-    result = orchastrator.run(user_input)
-    print(result, "\n")
+
+    if not user_input.strip():
+        continue
+
+    try:
+        result = orchastrator.run(user_input)
+        if result.error:
+            print(f"Result Error: {result.error}")
+    except Exception as e:
+        print(f"{type(e).__name__}: {e}")
+
+    print("\n")
 
