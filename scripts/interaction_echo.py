@@ -4,6 +4,7 @@ from handoff.tools.files import make_read_file, make_tree_dir
 from handoff.model.gemini_client import GeminiClient
 from handoff.core.orchestrator import Orchestrator
 from google.genai import types
+from handoff.ui import confirm
 
 client = genai.Client(
     http_options=types.HttpOptions(timeout=30_000)  # milliseconds
@@ -11,7 +12,7 @@ client = genai.Client(
 
 workspace = "workspace"
 
-tool_registry = ToolRegistry()
+tool_registry = ToolRegistry(confirm=confirm)
 tool_registry.register(make_tree_dir(work_dir=workspace))
 tool_registry.register(make_read_file(work_dir=workspace))
 

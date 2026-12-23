@@ -66,3 +66,27 @@ def test_list_tools_returns_a_copy(registry):
     tools.clear()
     assert registry.get("echo") is not None
     assert len(registry.list_tools()) == 1
+
+
+def run_risky(registry):
+    spec = ToolSpec(
+        "t",
+        "d",
+        {"type": "object", "properties": {}},
+        lambda: Result(ok=True, output="ran"),
+        risky=True,
+    )
+    registry.register(spec)
+    return registry.call(ToolCall("c1", "t", {}))
+
+
+def test_registry_hands_confirm_to_the_gate():
+    assert run_risky(ToolRegistry(confirm=lambda n, a: True)) == Result(
+        ok=True, output="ran"
+    )
+
+
+def test_registry_without_confirm_blocks_risky_tools():
+    result = run_risky(ToolRegistry())
+    assert not result.ok
+    assert "requires confirmation" in result.error

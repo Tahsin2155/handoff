@@ -3,8 +3,9 @@ from handoff.model.base import ToolCall
 from handoff.tools.middleware import execute
 
 class ToolRegistry:
-    def __init__(self):
+    def __init__(self, confirm=None):
         self._tools = {}
+        self.confirm = confirm
 
     def register(self, spec: ToolSpec) -> None:
         if spec.name in self._tools:
@@ -18,7 +19,7 @@ class ToolRegistry:
         if (spec := self.get(tool.name)) is None:
             return Result(ok=False, error=f"Tool with name '{tool.name}' is not registered. Registered tools: {list(self._tools.keys())}")
 
-        return execute(spec, tool.args)
+        return execute(spec, tool.args, confirm=self.confirm)
 
     def list_tools(self) -> list[ToolSpec]:
         return list(self._tools.values())
