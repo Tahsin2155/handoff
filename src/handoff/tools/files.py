@@ -54,56 +54,80 @@ def make_read_file(work_dir: str = "workspace") -> ToolSpec:
         run=read_file
     )
 
-
-# will make is tree dir, with depth defaul to 1 to make is work similar to this make_list_dir function,
-# but with depth parameter to control how deep the tree should go,
-# and the output should be a string representation of the tree structure,
-# similar to the tree command in Unix/Linux systems.
-def make_list_dir(work_dir: str = "workspace") -> ToolSpec:
+def make_tree_dir(work_dir: str = "workspace") -> ToolSpec:
     """
-    Creates a function that lists files in a directory within the specified root directory.
+    Creates a function that generates a tree representation of a directory within the specified root directory.
 
     Args:
         work_dir (str): absolute path or relative path to the working directory
 
     Returns:
-        ToolSpec: The list_dir tool, ready to register.
+        ToolSpec: The tree_dir tool, ready to register.
     """
     root = Path(work_dir).resolve()
 
-    def list_dir(path: str = ".") -> Result:
+    # TODO: implement a way to truncate the output to 200 lines if it is too long,
+    # for example if the directory has thousands of files.
+    # the easy way is to cut the list after walk returns: keep the first 200 lines and add (truncated)
+    # and one more argument to not truncate the output, but that would be a bit more complex to implement.
+    def walk(target: Path, depth: int, prefix: str) -> list[str]:
+        SKIP = {"__pycache__", "node_modules", "venv"}
+        try:
+            items = [p for p in target.iterdir()
+                        if p.name not in SKIP and not p.name.startswith(".")]
+        except PermissionError:
+            return [prefix + "└── (permission denied)"]
+    
+        items.sort(key=lambda p: (p.is_file(), p.name.lower()))
+        
+        lines = []
+        for i, p in enumerate(items):
+            last = i == len(items) - 1
+            lines.append(prefix + ("└── " if last else "├── ") + (p.name + "/" if p.is_dir() else p.name))
+            if depth > 1 and p.is_dir() and not p.is_symlink():
+                lines += walk(p, depth - 1, prefix + ("    " if last else "│   "))
+        return lines
+
+    def tree_dir(path: str = ".", depth: int = 1) -> Result:
         """
-        Lists the contents of a directory located at the specified path, ensuring it is within the working directory.
+        Generates a tree representation of a directory located at the specified path, ensuring it is within the working directory.
         
         Args:
-            path (str): The path to the directory to list.
-        
+            path (str): The path to the directory to generate the tree for.
+            depth (int): The depth of the tree to generate.
+            prefix (str): The prefix to use for the tree representation.
+
         Returns:
-            Result: A list of file and directory names in the specified directory.
+            Result: A string representation of the directory tree.
         """
-            
+
+        depth_clamp = False
+        if depth > 5:
+            depth_clamp = True
+            depth = 5
+
         target = _confined_path(root, path)
+        SKIP = {"__pycache__", "node_modules", "venv"}
+
+        return Result(True, output=("\n".join(walk(target, depth, "")) or "(empty directory)"), error="Depth clamped to 5" if depth_clamp else None)
+
         
-
-        items = sorted(target.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))
-
-        names = [item.name + "/" if item.is_dir() else item.name for item in items]
-
-        return Result(True, output=("\n".join(names) or "(empty directory)"))
-
     return ToolSpec(
-        name="list_dir",
-        description=f"Lists files in a directory within the working directory '{root}'.",
+        name="tree_dir",
+        description=f"Generates a tree representation of a directory within the working directory '{root}'.",
         parameters={
             "type": "object",
             "properties": {
                 "path": {
                     "type": "string",
-                    "description": "The path to the directory to list, relative or absolute, to the working directory."
+                    "description": "The path to the directory to generate the tree for, relative or absolute, to the working directory. Defaults to the working directory."
+                },
+                "depth": {
+                    "type": "integer",
+                    "description": "The depth of the tree to generate. Defaults to 1 (single level like `list_dir`)."
                 }
             },
             "required": []
         },
-        run=list_dir
+        run=tree_dir
     )
-
