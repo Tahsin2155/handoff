@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-21). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-23). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -54,6 +54,21 @@ Still not recorded, so I don't claim either way: the `ToolResponse.name` change 
 In short, as of `04f2f8f`: every line of source code in this chat's work was typed by Tahsin. The three new test files (475 lines) and the registry test edits (about 23 lines) were typed by me; the fixtures are his data. I wrote no source code that went into the repo from this chat.
 
 On 2026-12-21 I updated `README.md`, `docs/handoff-context.md` and this file, added the `google-genai` dependency to `pyproject.toml`, fixed the SDK version in one test comment, removed the empty `model/interactions.py`, and ran the tests in a Linux sandbox (71 passed, 3 skipped).
+
+### Orchestrator and file tools (2026-12-22 to 2026-12-23)
+
+First-hand for this chat. "Typed by Tahsin" means he sent me the code as his own. Line counts are `wc -l` on commit `a1ca865`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `src/handoff/core/orchestrator.py` (43 lines) | Tahsin | The loop is his code. I explained the idea first. Changing the limit from all-or-nothing to partial was his idea. I found two bugs (empty reply, endless loop after the limit); he chose to defer them, and the `shortcut:` comment describing them is my text, which he pasted in. I suggested the clearer variable names and the `ModelClient` type hint. |
+| `src/handoff/tools/files.py` (133 lines) | Tahsin, with small fixes from me | I taught path confinement and sketched the tool's shape, and suggested the shared helper, the `walk`/`tree_dir` split and a depth cap. Turning the listing into a tree with a depth, and listing folders first, were his. My changes: `data=` to `output=` and one docstring line (in a diff), and the one-line `depth = 5` fix that I gave in chat. |
+| `scripts/interaction_echo.py` (25 lines) | Tahsin | I listed the steps. He wrote it, ran it against the real API and chose its name. |
+| `tests/test_orchestrator.py` (48 lines), `tests/conftest.py` (19) | Claude | Tahsin asked me to write the tests first. I checked them against a throwaway implementation that I removed; he wrote his own. |
+| `tests/test_files.py` (80 lines) | Claude | I wrote the `read_file` and `tree_dir` tests. His own `list_dir` tests were replaced when `tree_dir` took over. |
+| `tests/test_registry.py` | Tahsin and Claude | I moved `make_echo()` and the registry fixture out to `conftest.py`. |
+
+My checks for this work ran in a Linux sandbox only (83 passed, 3 skipped on `a1ca865`). The live Gemini run was Tahsin's; I saw the output he pasted. This docs update is mine too.
 
 ## What I ran, and where
 

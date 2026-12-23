@@ -95,7 +95,6 @@ def make_tree_dir(work_dir: str = "workspace") -> ToolSpec:
         Args:
             path (str): The path to the directory to generate the tree for.
             depth (int): The depth of the tree to generate.
-            prefix (str): The prefix to use for the tree representation.
 
         Returns:
             Result: A string representation of the directory tree.
@@ -107,9 +106,8 @@ def make_tree_dir(work_dir: str = "workspace") -> ToolSpec:
             depth = 5
 
         target = _confined_path(root, path)
-        SKIP = {"__pycache__", "node_modules", "venv"}
 
-        return Result(True, output=("\n".join(walk(target, depth, "")) or "(empty directory)"), error="Depth clamped to 5" if depth_clamp else None)
+        return Result(True, output=("\n".join(walk(target, depth, "")) or "(empty directory)") + ("\n\n(Depth clamped to 5)" if depth_clamp else ""))
 
         
     return ToolSpec(
@@ -124,7 +122,7 @@ def make_tree_dir(work_dir: str = "workspace") -> ToolSpec:
                 },
                 "depth": {
                     "type": "integer",
-                    "description": "The depth of the tree to generate. Defaults to 1 (single level like `list_dir`)."
+                    "description": "The depth of the tree to generate. Defaults to 1 (single level like `ls` command)."
                 }
             },
             "required": []
