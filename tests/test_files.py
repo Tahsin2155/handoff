@@ -136,6 +136,11 @@ def test_preview_warns_about_overwrite(tmp_path):
     assert "OVERWRITES" in message and "2 bytes" in message
 
 
+def test_preview_says_writing_into_empty_file(tmp_path):
+    (tmp_path / "a.txt").write_bytes(b"")
+    assert "**Writes into an empty file**" in preview(tmp_path, "a.txt")
+
+
 def test_preview_refuses_outside_path(tmp_path):
     with pytest.raises(ValueError):
         preview(tmp_path, "../a.txt")

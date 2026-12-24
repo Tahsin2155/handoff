@@ -29,3 +29,18 @@ def test_anything_but_yes_blocks_the_tool(confirm):
     result = execute(make_tool(ran, True), {}, confirm=confirm)
     assert not result.ok and result.error
     assert ran == []
+
+
+def test_raising_preview_blocks_the_tool_without_asking():
+    ran, asked = [], []
+
+    def preview(args):
+        raise ValueError("no preview")
+
+    tool = make_tool(ran, True)
+    tool.preview = preview
+    result = execute(tool, {}, confirm=lambda n, a, note: asked.append(n) or True)
+
+    assert not result.ok and "no preview" in result.error
+    assert asked == []
+    assert ran == []

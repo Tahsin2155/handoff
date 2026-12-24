@@ -49,7 +49,7 @@ Written and tested:
 - `tools/registry.py`: `ToolRegistry(confirm=None)`, `register`, `get`, `call`, `list_tools`.
 - `tools/middleware.py`: error catching and the confirm gate. No output truncation, timing or logs yet.
 - `tools/files.py`: `make_read_file` (capped at 20,000 characters), `make_tree_dir`, `make_write_file` (risky, with a preview), sharing `_confined_path`.
-- `tools/helper_func.py`: `shorten_repr` for long values.
+- `helper_func.py` (in `handoff/`, not `tools/`): `shorten_repr` for long values, used by `files.py` and `ui/dialogs.py`.
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
 - `core/orchestrator.py`: both loop gaps are fixed. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py` (prints how long each request took).
@@ -64,7 +64,8 @@ Live runs (my machine, output pasted to Claude):
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-25, on `ed4a4aa`): 112 passed, 3 skipped (the `taskkill` timeout tests).
+- Linux sandbox (Claude, 2026-12-25, `ed4a4aa` plus the confirm-gate follow-ups): 114 passed, 3 skipped (the `taskkill` timeout tests), on Python 3.11 and 3.12.
+- Windows (me): 116 passed, before the raising-preview test was added. Not reported since.
 
 Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`. Also an empty `scratch.py`.
 
@@ -108,6 +109,7 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 - `run()` returns `Result`. Normal finish: `ok=True, output=<final text>`. Limit hit: `ok=False, output=<the model's text>, error="tool call limit reached"`.
 - Orchestrator loop exits (fixed 2026-12-24): a reply with no text and no tool calls returns `ok=False, error="model returned empty reply"`. After a refusal the model gets one reply; if it asks for tools again the run stops with `"tool call limit reached"`.
 - After a forced stop or a timeout, function calls can be left unanswered. The docs agent says a plain text message is then accepted but found no guarantee; I saw it work in v1. No code for it.
+- A `preview` replaces the whole confirm message, so the UI does not add the tool name (my call). Non-risky calls are logged by the orchestrator. The `**` in previews stays on purpose; it will matter later.
 - Confirm gate: a risky tool runs only if `confirm` returns exactly `True`. No `confirm` means blocked (fail closed). The asker is passed into the registry, so the middleware never calls `input()`.
 - `preview` lives on `ToolSpec`, so each risky tool writes its own message, and it is a function so it can see the arguments. The gate calls it and passes the text to `confirm`; the UI only prints and asks. If `preview` raises (path outside the folder), the user is never asked.
 - `write_file` overwrites, creates missing folders, and encodes the content before opening the file: `write_text` emptied an existing file when encoding failed.
@@ -133,18 +135,12 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 
 ## Where we are: next task
 
-Not decided. Claude suggests: the small follow-ups under "confirm gate and file tools" below, then `tools/shell.py`. Shell can leave the working folder, so it must be risky and have a `preview` from the start.
+`tools/shell.py`, starting with the concept: what it hands back to the model, and why it is risky. It can leave the working folder, so it needs `risky` and a `preview` from the start. The `preview` is the whole confirm message, so it must make the action clear by itself.
 
 ## Small follow-ups (not urgent)
 
 Confirm gate and file tools:
 
-- `ui/dialogs.py` still has `_shorten_repr`, a copy of `helper_func.shorten_repr`. Keep one.
-- The preview prompt doesn't show the tool name.
-- Overwriting an empty file says "Writes empty file", which misleads. `**` shows as literal stars.
-- The f-string with a nested `"\n".join` needs Python 3.12+, and `pyproject.toml` sets no `requires-python`.
-- `preview: str = None` should be `str | None`.
-- No test that a raising `preview` blocks the tool without asking.
 - Remove the development logging (`_log_tool_call`, `resp:=`, request timing) or move it to the middleware.
 
 Older:
@@ -171,6 +167,8 @@ Older:
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
+
+Confirm-gate follow-ups are done; my commits for them were not on GitHub when this was written.
 
 Committed: `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview).
 

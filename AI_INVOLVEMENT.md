@@ -86,6 +86,19 @@ First-hand for this chat. Code is as of commit `ed4a4aa`. "Typed by Tahsin" mean
 
 This docs update (README, notes, this file) is mine, delivered as a diff. My last full run was in a Linux sandbox: 112 passed, 3 skipped on `ed4a4aa`. The live Gemini runs were Tahsin's.
 
+### Confirm-gate follow-ups (2026-12-25)
+
+First-hand for this chat. These changes sit on top of `8ffe699`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| One `shorten_repr`, moved to `handoff/helper_func.py` | Tahsin | I pointed out the duplicate and suggested moving the helper out of `tools/`. |
+| Empty-file wording in `write_file`'s preview | Tahsin | I flagged the misleading message. The new wording is his, and so is keeping the `**`. |
+| `str \| None` hint and `args_str` in `ui/dialogs.py` | Tahsin | I found that the f-string still needed Python 3.12 and suggested building the string first. He chose not to require 3.12. |
+| Two new tests (empty-file preview, raising `preview`) | Claude | He asked me to write them. |
+
+I also proposed adding the tool name to preview prompts; Tahsin rejected it. My test run: Linux sandbox, 114 passed, 3 skipped, on Python 3.11 and 3.12. This docs update is mine.
+
 ## What I ran, and where
 
 **In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.

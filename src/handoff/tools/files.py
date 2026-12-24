@@ -1,6 +1,6 @@
 from pathlib import Path
 from handoff.contract import ToolSpec, Result
-from .helper_func import shorten_repr
+from handoff.helper_func import shorten_repr
 
 def _confined_path(root: Path, path: str) -> Path:
     target = (root / path).resolve()
@@ -166,7 +166,7 @@ def make_write_file(work_dir: str = "workspace") -> ToolSpec:
             if stat.st_size != 0:
                 preview_text += f"**OVERWRITES** ({stat.st_size} bytes)"
             else:
-                preview_text += "**Writes empty file**"
+                preview_text += "**Writes into an empty file**"
         else:
             preview_text += "**Creates new file**"
 

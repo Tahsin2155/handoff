@@ -65,7 +65,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/tools/screenshot.py` | planned | Capture the screen for the vision fallback. |
 | `src/handoff/tools/memory.py` | planned | Tools for the model to save and read memory and preferences. |
 | `src/handoff/ui/dialogs.py` | **done** | `confirm()`: a terminal y/n prompt for risky actions. A popup can replace it later. |
-| `src/handoff/tools/helper_func.py` | **done** | Shortens long values for display. |
+| `src/handoff/helper_func.py` | **done** | Shortens long values for display. |
 | `tests/test_hands.py` | **done** | Tests for `hands.run`: success, non-zero exit, missing binary, invalid and valid UTF-8, timeout, and killing a grandchild process on timeout. |
 | `tests/test_registry.py` | **done** | Registry tests: calling and listing tools, duplicate and unknown names, plus the middleware cases (missing arguments, a tool that raises). |
 | `tests/test_orchestrator.py` | **done** | A plain reply, one tool call then text, and the tool-call limit, all with `FakeModel`. |
@@ -85,7 +85,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 
 ## Setup
 
-Windows only (the tree-kill on timeout uses `taskkill`, and the agent binaries are Windows `.exe` files). Developed on Python 3.12.
+Windows only (the tree-kill on timeout uses `taskkill`, and the agent binaries are Windows `.exe` files). Developed on Python 3.12; the pinned `google-genai` needs 3.11 or newer.
 
 ```powershell
 python -m venv .venv
