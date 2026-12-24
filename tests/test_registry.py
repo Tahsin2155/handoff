@@ -81,7 +81,7 @@ def run_risky(registry):
 
 
 def test_registry_hands_confirm_to_the_gate():
-    assert run_risky(ToolRegistry(confirm=lambda n, a: True)) == Result(
+    assert run_risky(ToolRegistry(confirm=lambda n, a, note: True)) == Result(
         ok=True, output="ran"
     )
 

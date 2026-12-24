@@ -52,6 +52,7 @@ class ToolSpec:
     parameters: dict
     run: Callable[..., Result]
     risky: bool = False
+    preview: Callable[[dict], str] | None = None
 
     def __post_init__(self):
         validate_tool_params(self.parameters, self.name)

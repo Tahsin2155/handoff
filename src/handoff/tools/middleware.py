@@ -7,7 +7,7 @@ def execute(spec: ToolSpec, args: dict, confirm=None) -> Result:
             if confirm is None:
                 return Result(ok=False, error=f"Tool {spec.name} is risky and requires confirmation.")
             
-            answer = confirm(spec.name, args)
+            answer = confirm(spec.name, args, spec.preview(args) if spec.preview else None)
             if answer is not True:
                 return Result(ok=False, error=f"Tool {spec.name} execution blocked by user.")
             

@@ -1,6 +1,6 @@
 from pathlib import Path
 from handoff.contract import ToolSpec, Result
-
+from .helper_func import shorten_repr
 
 def _confined_path(root: Path, path: str) -> Path:
     target = (root / path).resolve()
@@ -146,6 +146,34 @@ def make_write_file(work_dir: str = "workspace") -> ToolSpec:
     """
     root = Path(work_dir).resolve()
 
+    def preview(args: dict) -> str:
+        """
+        Generates a preview of the content to be written to a file, ensuring it is within the working directory.
+        
+        Args:
+            args (dict): A dictionary containing the 'path' and 'content' keys.
+
+        Returns:
+            str: A preview of the content to be written to the file.
+        """
+        path = args.get("path")
+        content = args.get("content")
+
+        target = _confined_path(root, path)
+        preview_text = "Model wants to write content to a file:\n"
+        if target.exists():
+            stat = target.stat()
+            if stat.st_size != 0:
+                preview_text += f"**OVERWRITES** ({stat.st_size} bytes)"
+            else:
+                preview_text += "**Writes empty file**"
+        else:
+            preview_text += "**Creates new file**"
+
+        preview_text += f" at {target}\n\n"
+
+        return preview_text + shorten_repr(content)
+
     def write_file(path: str, content: str) -> Result:
         """
         Writes the provided content to a file located at the specified path, ensuring it is within the working directory.
@@ -181,5 +209,6 @@ def make_write_file(work_dir: str = "workspace") -> ToolSpec:
             "required": ["path", "content"]
         },
         run=write_file,
-        risky=True
+        risky=True,
+        preview=preview
     )

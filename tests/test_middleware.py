@@ -12,18 +12,18 @@ def make_tool(ran, risky):
 
 def test_safe_tool_never_asks():
     ran, asked = [], []
-    result = execute(make_tool(ran, False), {}, confirm=lambda n, a: asked.append(n))
+    result = execute(make_tool(ran, False), {}, confirm=lambda n, a, note: asked.append(n))
     assert result.ok and ran and not asked
 
 
 def test_yes_runs_the_tool_and_shows_what_it_will_do():
     ran, asked = [], []
-    result = execute(make_tool(ran, True), {"p": 1}, confirm=lambda n, a: asked.append((n, a)) or True)
+    result = execute(make_tool(ran, True), {"p": 1}, confirm=lambda n, a, note: asked.append((n, a)) or True)
     assert result.ok and ran == [{"p": 1}]
     assert asked == [("t", {"p": 1})]
 
 
-@pytest.mark.parametrize("confirm", [None, (lambda n, a: False), (lambda n, a: "no")], ids=["no_asker", "says_no", "not_a_bool"])
+@pytest.mark.parametrize("confirm", [None, (lambda n, a, note: False), (lambda n, a, note: "no")], ids=["no_asker", "says_no", "not_a_bool"])
 def test_anything_but_yes_blocks_the_tool(confirm):
     ran = []
     result = execute(make_tool(ran, True), {}, confirm=confirm)

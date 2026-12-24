@@ -120,3 +120,22 @@ def test_failed_write_keeps_the_old_file(tmp_path):
         write(tmp_path, "keep.txt", "bad \ud800")
 
     assert (tmp_path / "keep.txt").read_text(encoding="utf-8") == "IMPORTANT"
+
+def preview(root, path):
+    return make_write_file(root).preview({"path": path, "content": "x"})
+
+
+def test_preview_says_new_file(tmp_path):
+    assert "new file" in preview(tmp_path, "a.txt")
+    assert not (tmp_path / "a.txt").exists()
+
+
+def test_preview_warns_about_overwrite(tmp_path):
+    (tmp_path / "a.txt").write_text("hi", encoding="utf-8")
+    message = preview(tmp_path, "a.txt")
+    assert "OVERWRITES" in message and "2 bytes" in message
+
+
+def test_preview_refuses_outside_path(tmp_path):
+    with pytest.raises(ValueError):
+        preview(tmp_path, "../a.txt")
