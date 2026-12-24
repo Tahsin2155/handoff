@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-23). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-25). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -69,6 +69,22 @@ First-hand for this chat. "Typed by Tahsin" means he sent me the code as his own
 | `tests/test_registry.py` | Tahsin and Claude | I moved `make_echo()` and the registry fixture out to `conftest.py`. |
 
 My checks for this work ran in a Linux sandbox only (83 passed, 3 skipped on `a1ca865`). The live Gemini run was Tahsin's; I saw the output he pasted. This docs update is mine too.
+
+### Loop exits, confirm gate and `write_file` (2026-12-23 to 2026-12-25)
+
+First-hand for this chat. Code is as of commit `ed4a4aa`. "Typed by Tahsin" means he sent me the code as his own.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| Orchestrator exits (empty reply, endless loop) and request timing in `gemini_client.py` | Tahsin | I described each exit and what to time. The tool-call logging was his own idea. |
+| `read_file` size cap | Tahsin | I proposed the cap and the limit. His check (`f.read(1)`) is simpler than what I described. |
+| `scripts/interaction_echo.py` changes | Tahsin, using my snippets | The timeout, error printing and registry wiring follow short snippets I gave in chat. |
+| Confirm gate (`middleware.py`, `registry.py`, `ui/dialogs.py`) | Tahsin | I proposed fail-closed, `is True` and passing the asker in. I found two bugs: `confirm` outside `try`, and a default in the registry that prompted instead of blocking. |
+| `write_file` | Tahsin | I proposed overwrite, folder creation and reusing the confinement. I found that a failed encode emptied the existing file; he wrote the fix. |
+| `preview` and `helper_func.py` | Tahsin | I proposed `preview` on `ToolSpec` and passing its text to the UI. He raised putting each tool's message on the spec, and the wording and layout of the preview are his. |
+| New tests (`test_empty_reply`, `test_read_limit`, `test_middleware`, `test_dialogs`, additions to `test_registry` and `test_files`) | Claude | I wrote them in chat and he saved them. He updated the fake `confirm` functions for the new signature. I checked most against throwaway code that was not delivered. |
+
+This docs update (README, notes, this file) is mine, delivered as a diff. My last full run was in a Linux sandbox: 112 passed, 3 skipped on `ed4a4aa`. The live Gemini runs were Tahsin's.
 
 ## What I ran, and where
 

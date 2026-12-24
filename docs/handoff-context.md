@@ -1,10 +1,12 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-23. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-25. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
 - I'm Tahsin. For Handoff I want to learn and build it myself: teach concepts while we build, small steps, one concept per step, short sentences (caveman-lite style is fine). Review my code; don't just write it unless I ask.
+- Teach the concept first, then let me write. A tiny diagram or table and one small first step works; a dense "expected shape" doesn't.
+- Run my code before reviewing it, and try edge cases. Give your honest opinion on my design ideas.
 - Code delivery when you do write code: give a git diff file, then `git add` the changes (so the next diff has only fresh changes). Never commit. I apply diffs locally and push.
 - Be honest. Don't claim tests passed without running them, and say where they ran (Linux sandbox vs my Windows machine). Informal, concise.
 - For Gemini API facts (parameters, response shapes, SDK names) I have another agent with direct access to the Gemini docs. Don't guess: give me direct, self-contained questions to pass to it, then build from its answers. Treat API details as unverified until they run against my key (Claude's sandbox can't call Gemini).
@@ -36,33 +38,35 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 - `tools/middleware.py`: wraps every tool call. Error catching first; later the confirm gate for risky tools, output truncation, timing and logs.
 - Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too.
 
-## Repo state (2026-12-23)
+## Repo state (2026-12-25)
 
-Checked against commit `a1ca865`.
+Checked against commit `ed4a4aa`.
 
 Written and tested:
 
 - `hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0)`. Never raises for a missing binary or a timeout. On timeout the process tree is killed with `taskkill /F /T /PID`.
-- `contract.py`: `Result`, `ToolSpec`, and `validate_tool_params`, which `ToolSpec` runs on creation.
-- `tools/registry.py`: `register(spec)`, `get`, `call(tool: ToolCall) -> Result`, `list_tools()`.
-- `tools/middleware.py`: error catching only. No confirm gate, truncation, timing or logs yet.
-- `tools/files.py`: `make_read_file(work_dir)` and `make_tree_dir(work_dir)`, both returning a `ToolSpec` and sharing `_confined_path`.
-- `core/orchestrator.py`: `Orchestrator(model, registry, max_tool_calls=20).run(text) -> Result`. Two known gaps (see below). Still prints reply text (left in on purpose as a reminder).
-- `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
-- `scripts/interaction_echo.py`: interactive live run through the orchestrator with `tree_dir` and `read_file` on `workspace/` (model `gemini-3.1-flash-lite`). It kept its name so a later Live API script doesn't clash with it.
-- `scripts/probe_interactions.py` and `tests/fixtures/`: live probe and four captured responses.
+- `contract.py`: `Result`, `ToolSpec` (now with `risky` and an optional `preview(args) -> str`) and `validate_tool_params`.
+- `tools/registry.py`: `ToolRegistry(confirm=None)`, `register`, `get`, `call`, `list_tools`.
+- `tools/middleware.py`: error catching and the confirm gate. No output truncation, timing or logs yet.
+- `tools/files.py`: `make_read_file` (capped at 20,000 characters), `make_tree_dir`, `make_write_file` (risky, with a preview), sharing `_confined_path`.
+- `tools/helper_func.py`: `shorten_repr` for long values.
+- `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
+- `core/orchestrator.py`: both loop gaps are fixed. Still prints tool calls and replies (development logging).
+- `model/base.py`, `model/fake_model.py`, `model/gemini_client.py` (prints how long each request took).
+- `scripts/interaction_echo.py`: live chat with the three file tools on `workspace/` (model `gemini-3.1-flash-lite`), 30 s API timeout, a failed turn no longer ends the session.
+- `scripts/probe_interactions.py` and `tests/fixtures/`.
 
-Live runs:
+Live runs (my machine, output pasted to Claude):
 
-- 2026-12-22, my machine, output pasted to Claude: the orchestrator against real Gemini with an echo tool. Plain tool calls worked, and with `max_tool_calls=2` a 3-call request ran 2, refused 1, and the model said so.
-- Not reported yet: a live run with the file tools.
+- File tools: list, read, missing file, path escape, and a 12-request multi-step task.
+- `write_file`: created a file after `y`, was blocked after `n`, and refused `../oops.txt`. This run was before the preview was added; the new overwrite prompt has not been reported live.
+- Occasional freezes, sometimes with Ctrl+C responding late. Cause not confirmed. Most calls took 3 to 13 s, one took 24 s. Since the timeout was added no freeze has been reported.
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-23, on `a1ca865`): 83 passed, 3 skipped (the `taskkill` timeout tests).
-- Windows: 86 passed.
+- Linux sandbox (Claude, 2026-12-25, on `ed4a4aa`): 112 passed, 3 skipped (the `taskkill` timeout tests).
 
-Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`, `ui/dialogs.py`. Also a stray empty `scratch.py` for experiments, test and verification.
+Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`. Also an empty `scratch.py`.
 
 ## Build order
 
@@ -72,15 +76,15 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 4. [x] echo tool: no real tool file, it stays as `make_echo()` in `tests/conftest.py`
 5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
 6. [x] `model/gemini_client.py`: the real Gemini Interactions client. Order changed on 2026-12-20: the API's response format is fixed, so the interface is checked against it before the loop is built
-7. [x] `core/orchestrator.py`, tested against the fake model and run live (two known gaps)
+7. [x] `core/orchestrator.py`, tested against the fake model and run live
 8. [-] (in progress) real tools one by one
-   1. [-]files (read and tree done, write not) 
+   1. [x] files (read, tree, write)
    2. [ ]shell 
    3. [ ]desktop 
    4. [ ]browser 
    5. [ ]screenshot 
    6. [ ]memory 
-   7. [ ]and the rest of `tools/middleware.py`
+   7. [-] the rest of `tools/middleware.py` (confirm gate done; truncation, timing, logs not)
 9. [ ] 5-task benchmark
 10. [ ] Gemini Live API experiment
 
@@ -102,7 +106,12 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 - `ToolSpec.parameters` is validated when the spec is created, because Gemini needs the JSON-schema object shape and a bad dict would only fail at the first live call. Rules: a dict, `type == "object"`, `properties` is a dict, every property is a dict with a `type`, `required` (optional) is a list of strings that name existing properties, and the error names the tool. I raised the problem; Claude proposed the rules; I wrote `validate_tool_params`. Unchecked against the live API: a tool with no arguments (`{"type": "object", "properties": {}}`).
 - Orchestrator limit (changed on 2026-12-22, my idea): partial, not all-or-nothing. Count per `run()`; `max_tool_calls` is a constructor parameter (default 20; move it to `config.py` later). Calls within the budget run; each one past it gets a failed `Result` with `"tool call limit reached"`. All results go back in one turn, because every `ToolCall` must be answered. A batch can end up half done, which is accepted since the model sees which calls ran.
 - `run()` returns `Result`. Normal finish: `ok=True, output=<final text>`. Limit hit: `ok=False, output=<the model's text>, error="tool call limit reached"`.
-- Orchestrator known gaps, deferred until they show up with the real model (also a comment in the file): (1) a reply with no text and no tool calls crashes on the first turn (`tool_responses` unset) or resends old results later; (2) if the model keeps asking for tools after the refusal, the loop never ends and keeps calling the API (Ctrl+C). Intended fix for 2: allow one reply after the refusal, then stop.
+- Orchestrator loop exits (fixed 2026-12-24): a reply with no text and no tool calls returns `ok=False, error="model returned empty reply"`. After a refusal the model gets one reply; if it asks for tools again the run stops with `"tool call limit reached"`.
+- After a forced stop or a timeout, function calls can be left unanswered. The docs agent says a plain text message is then accepted but found no guarantee; I saw it work in v1. No code for it.
+- Confirm gate: a risky tool runs only if `confirm` returns exactly `True`. No `confirm` means blocked (fail closed). The asker is passed into the registry, so the middleware never calls `input()`.
+- `preview` lives on `ToolSpec`, so each risky tool writes its own message, and it is a function so it can see the arguments. The gate calls it and passes the text to `confirm`; the UI only prints and asks. If `preview` raises (path outside the folder), the user is never asked.
+- `write_file` overwrites, creates missing folders, and encodes the content before opening the file: `write_text` emptied an existing file when encoding failed.
+- I tried `tkinter` for the confirm dialog and switched to `input()` for now.
 - `register()` takes a `ToolSpec`. I tried passing the fields straight to `register()` and rolled it back, so the fields are defined in one place and tool files don't need the registry.
 - File tools are confined by resolving `root / path` and checking `is_relative_to(root)`. The helper raises `ValueError`; the middleware turns it into a failed `Result`, so tools don't catch it.
 - Each file tool is made by a `make_*(work_dir)` function, so the model supplies only the path, never the root.
@@ -124,11 +133,21 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 
 ## Where we are: next task
 
-Suggested by Claude, not decided by me yet:
-
-1. `write_file` in `tools/files.py`. It is the first risky tool, so it brings in the confirm gate in the middleware.
+Not decided. Claude suggests: the small follow-ups under "confirm gate and file tools" below, then `tools/shell.py`. Shell can leave the working folder, so it must be risky and have a `preview` from the start.
 
 ## Small follow-ups (not urgent)
+
+Confirm gate and file tools:
+
+- `ui/dialogs.py` still has `_shorten_repr`, a copy of `helper_func.shorten_repr`. Keep one.
+- The preview prompt doesn't show the tool name.
+- Overwriting an empty file says "Writes empty file", which misleads. `**` shows as literal stars.
+- The f-string with a nested `"\n".join` needs Python 3.12+, and `pyproject.toml` sets no `requires-python`.
+- `preview: str = None` should be `str | None`.
+- No test that a raising `preview` blocks the tool without asking.
+- Remove the development logging (`_log_tool_call`, `resp:=`, request timing) or move it to the middleware.
+
+Older:
 
 - Type the registry dict: `self._tools: dict[str, ToolSpec] = {}`.
 - `middleware.py`: `{str(e)}` is redundant in an f-string, `{e}` is enough.
@@ -136,7 +155,7 @@ Suggested by Claude, not decided by me yet:
 - `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
 - `tests/test_registry.py`: check for trailing whitespace.
 - `scratch.py` is an empty tracked file: delete it or git-ignore it.
-- Remove the `print` in `Orchestrator.run`, and the commented-out one in `GeminiClient.generate`.
+- Remove the `print`s in `Orchestrator.run` and `GeminiClient.generate`.
 - `gemini_client.py`: `build_input` ends with a redundant `if turn.tool_responses:` (only tool responses can reach it, and the function can fall off the end); two lines have trailing whitespace (14 and 52); `build_tools(spec: ...)` takes a list, so rename the parameter to `specs`; `from google import genai` is only for a type hint, so importing the module needs the SDK installed.
 - `contract.py`: the loop variable `property` in `validate_tool_params` shadows a built-in (use `prop`), and the final bare `return` is redundant.
 - Decide what `GeminiClient.generate` does when an interaction is not `completed` or `requires_action` (never seen yet).
@@ -148,12 +167,11 @@ Suggested by Claude, not decided by me yet:
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
 - Put the tool-call limit, the model name and the working folder in `config.py`.
 - `tree_dir`: truncate long output (e.g. keep 200 lines, add `(truncated)`).
-- `tree_dir` returns `ok=True` with `error="Depth clamped to 5"`, which breaks the `ok=True` means `error is None` convention. Put the note in `output` instead.
-- `scripts/interaction_echo.py`: typo `orchastrator`; the name says echo but it no longer has an echo tool.
+- `scripts/interaction_echo.py`: typo `orchastrator`; the name says echo but it no longer has an echo tool; API timeout belongs in `config.py`.
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
 
-Committed: `acf0515` (orchestrator), `c97f10a` (live script), `3d08f1c` (`read_file`), `4588c18` (`list_dir`), `a1ca865` (`tree_dir` replaces it).
+Committed: `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview).
 
-Not confirmed: the file tools against the real model; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.
+Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.
