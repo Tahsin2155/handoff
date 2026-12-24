@@ -133,3 +133,53 @@ def make_tree_dir(work_dir: str = "workspace") -> ToolSpec:
         },
         run=tree_dir
     )
+
+def make_write_file(work_dir: str = "workspace") -> ToolSpec:
+    """
+    Creates a function that writes content to a file within the specified root directory.
+
+    Args:
+        work_dir (str): absolute path or relative path to the working directory
+
+    Returns:
+        ToolSpec: The write_file tool, ready to register.
+    """
+    root = Path(work_dir).resolve()
+
+    def write_file(path: str, content: str) -> Result:
+        """
+        Writes the provided content to a file located at the specified path, ensuring it is within the working directory.
+        
+        Args:
+            path (str): The path to the file to write.
+            content (str): The content to write to the file.
+        
+        Returns:
+            Result: A success message if the write operation was successful.
+        """
+        target = _confined_path(root, path)
+
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(content.encode("utf-8"))
+        return Result(True, output=f"Content written to {target}")
+
+    return ToolSpec(
+        name="write_file",
+        description=f"Writes content to a file within the working directory '{root}'.",
+        parameters={
+            "type": "object",
+            "properties": {
+                "path": {
+                    "type": "string",
+                    "description": "The path to the file to write, relative or absolute, to the working directory."
+                },
+                "content": {
+                    "type": "string",
+                    "description": "The content to write to the file."
+                }
+            },
+            "required": ["path", "content"]
+        },
+        run=write_file,
+        risky=True
+    )

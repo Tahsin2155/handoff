@@ -4,6 +4,7 @@ from handoff.contract import Result
 from handoff.model.base import ToolCall
 from handoff.tools.files import make_read_file, make_tree_dir
 from handoff.tools.registry import ToolRegistry
+from handoff.tools.files import make_write_file
 
 
 @pytest.fixture
@@ -78,3 +79,44 @@ def test_tree_refuses_a_path_outside_the_work_dir(tree):
 
     assert not result.ok
     assert "outside the working directory" in result.error
+
+
+
+def write(root, path, content):
+    return make_write_file(root).run(path=path, content=content)
+
+
+def test_writing_is_risky(tmp_path):
+    assert make_write_file(tmp_path).risky is True
+
+
+def test_creates_and_overwrites(tmp_path):
+    assert write(tmp_path, "a.txt", "one").ok
+    assert write(tmp_path, "a.txt", "two").ok
+    assert (tmp_path / "a.txt").read_text(encoding="utf-8") == "two"
+
+
+def test_creates_missing_folders(tmp_path):
+    assert write(tmp_path, "new/deep/a.txt", "hi").ok
+    assert (tmp_path / "new" / "deep" / "a.txt").read_text(encoding="utf-8") == "hi"
+
+
+@pytest.mark.parametrize("path", ["../out.txt", "sub/../../out.txt", "absolute"])
+def test_never_writes_outside(tmp_path, path):
+    work = tmp_path / "work"
+    work.mkdir()
+    if path == "absolute":
+        path = str(tmp_path / "out.txt")
+
+    with pytest.raises(ValueError):
+        write(work, path, "nope")
+
+    assert not (tmp_path / "out.txt").exists()
+
+def test_failed_write_keeps_the_old_file(tmp_path):
+    (tmp_path / "keep.txt").write_text("IMPORTANT", encoding="utf-8")
+
+    with pytest.raises(UnicodeEncodeError):
+        write(tmp_path, "keep.txt", "bad \ud800")
+
+    assert (tmp_path / "keep.txt").read_text(encoding="utf-8") == "IMPORTANT"
