@@ -1,11 +1,12 @@
 from handoff.hands import RunResult, run
 from handoff.contract import Result, ToolSpec
 from pathlib import Path
+from handoff.helper_func import truncate
 
 def runresult_to_result(result: RunResult) -> Result:
     return Result(
         ok=(result.exit_code is not None),
-        output=f"exit code: {result.exit_code}\n\nstdout:\n{result.stdout}\n\nstderr:\n{result.stderr}",
+        output=f"exit code: {result.exit_code}\n\nstdout:\n{truncate(result.stdout)}\n\nstderr:\n{truncate(result.stderr)}",
         error=result.error
         )
 
