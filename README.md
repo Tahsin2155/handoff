@@ -2,7 +2,7 @@
 
 Handoff v2 is a modular agent harness for Windows: it gives an AI model a working environment (shell, files, a browser, the desktop) and runs the loop of *ask the model, run its tool calls, feed the results back*.
 
-**Status: early.** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching and a confirm gate for risky tools), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Context, config, the other tools and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
+**Status: early.** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching and a confirm gate for risky tools), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`), a first PowerShell tool (still early) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Context, config, the other tools and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
 
 Handoff v1 (a Gemini computer-use agent) lives on the `main` branch. v2 is a rebuild on the `handoffv2` branch, not a patch of v1.
 
@@ -39,7 +39,7 @@ Design rules:
 - The model sits behind an interface (`ModelClient`), so the Gemini Interactions API can be swapped for the Live API later. Each turn the orchestrator hands it only the new input (`TurnInput`: user text and/or tool results) and gets a `ModelReply` back (text and/or tool calls). Conversation history is not rebuilt by us; the client chains turns itself (for Interactions, through the previous interaction id).
 - `hands.py` knows nothing about tools, results or the model. It runs a program and reports what happened.
 - Every tool goes through the middleware: confirmation for risky tools, output truncation, error formatting, timing and logs. So far error catching and confirmation are written.
-- File tools are confined to the working directory. The shell tool can step outside it, so confirmation for risky shell use is enforced in the middleware, not left to the tool.
+- File tools are confined to the working directory. The shell tool only *starts* there: a command can `cd ..` or name any path. The confirm prompt, enforced in the middleware, is the guard; there is no sandbox.
 
 ## Files
 
@@ -50,7 +50,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/__main__.py` | stub | Entry point for `python -m handoff`. Today it only prints "Handoff is ready." Later: load config, build the model client, tool registry and context, and start the orchestrator. |
 | `src/handoff/config.py` | planned | Settings in one place: API key (from `.env`), working directory, paths to the agent binaries, timeouts and output-size limits. |
 | `src/handoff/contract.py` | **done** | The shared types: `ToolSpec` (name, description, parameter schema, function to run, risky flag, optional `preview`) and `Result` (`ok`, `output`, `error`). A malformed parameter schema raises `ValueError` when the spec is created. |
-| `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
+| `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout, cwd)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
 | `src/handoff/core/orchestrator.py` | **done** | The agent loop: send the user's text, run the requested tool calls, feed results back, repeat until the model answers in text. At most `max_tool_calls` (default 20) per `run()`; extra calls are refused, and the run stops if the model keeps asking. An empty reply ends the run with an error. Still prints development logs. |
 | `src/handoff/core/context.py` | planned | Builds what the model sees: system prompt, memory and preferences, conversation history. |
 | `src/handoff/model/base.py` | **done** | The model interface and the data that crosses it. `ModelClient` (a `Protocol` with one method, `generate(turn) -> ModelReply`), `TurnInput` (user text and/or `ToolResponse` list), `ToolResponse` (a `call_id`, the tool `name` and a `Result`), `ModelReply` (text and a list of `ToolCall`) and `ToolCall` (`call_id`, `name`, `args`). An empty text is `""` and no tool calls is `[]`, never `None`. |
@@ -59,7 +59,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/tools/registry.py` | **done** | `ToolRegistry`: `register` a `ToolSpec` (a duplicate name raises `ValueError`), `get` one by name, `list_tools()`, and `call(tool_call)`, which runs a `ToolCall` through the middleware. An unknown name returns a failed `Result` that lists the registered tools. |
 | `src/handoff/tools/middleware.py` | partial | `execute(spec, args, confirm)` runs a tool and turns any exception into a failed `Result`. A risky tool runs only if `confirm` returns `True`; the tool's `preview` text is passed to it. Planned: output truncation, timing, logging. |
 | `src/handoff/tools/files.py` | **done** | `read_file` (up to 20,000 characters), `tree_dir` (depth up to 5) and `write_file` (asks first, warns before overwriting), all confined to the working folder. |
-| `src/handoff/tools/shell.py` | planned | Run shell commands. Marked risky, so it needs confirmation. |
+| `src/handoff/tools/shell.py` | **done** (early) | A PowerShell tool, registered under the name `powershell`. Asks first and shows the whole command, starts in the working folder (**not confined to it**), forwards the exit code, writes UTF-8, and takes a timeout of 5 to 60 s (default 30). |
 | `src/handoff/tools/desktop.py` | planned | Thin wrapper over `hands.py` for `agent-desktop`: read and act on native apps through the accessibility tree. |
 | `src/handoff/tools/browser.py` | planned | Thin wrapper over `hands.py` for `agent-browser`: control a browser. |
 | `src/handoff/tools/screenshot.py` | planned | Capture the screen for the vision fallback. |
@@ -71,9 +71,10 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `tests/test_orchestrator.py` | **done** | A plain reply, one tool call then text, and the tool-call limit, all with `FakeModel`. |
 | `tests/test_empty_reply.py`, `tests/test_read_limit.py` | **done** | Empty model replies, and the `read_file` size cap. |
 | `tests/test_middleware.py`, `tests/test_dialogs.py` | **done** | The confirm gate and the prompt. |
+| `tests/test_shell.py` | **done** | The shell tool with a faked `run`: result translation, timeout limits, exit-code script, preview and starting folder. One test checks `cwd` with a real process. |
 | `tests/test_files.py` | **done** | `read_file`, `tree_dir` and `write_file` (including its preview), with paths that try to leave the working folder. |
 | `tests/conftest.py` | **done** | Shared echo tool and registry fixture. |
-| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file tools on `workspace/`. Calls the live API. |
+| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file and shell tools on `workspace/`. Calls the live API. |
 | `tests/test_contract.py` | **done** | Parameter schema validation in `ToolSpec`. |
 | `tests/test_gemini_client.py` | **done** | The translation functions, with fakes and with captured real responses from `tests/fixtures/`. |
 | `tests/test_gemini_generate.py` | **done** | `GeminiClient.generate` against a faked SDK. |
@@ -119,6 +120,6 @@ The three timeout tests in `test_hands.py` need Windows `taskkill`, and two of t
 5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
 6. [x] `model/gemini_client.py`: the real Gemini Interactions client (built before the orchestrator so the interface fits the API's response format)
 7. [x] minimal `core/orchestrator.py`, tested against the fake model, with a per-run limit on tool calls
-8. [ ] the real tools one by one (files done; next shell, desktop, browser, screenshot, memory) and the rest of `tools/middleware.py`
+8. [ ] the real tools one by one (files and a first shell tool done; next desktop, browser, screenshot, memory) and the rest of `tools/middleware.py`
 9. [ ] a 5-task benchmark
 10. [ ] Gemini Live API experiment

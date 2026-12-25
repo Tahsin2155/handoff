@@ -99,6 +99,19 @@ First-hand for this chat. These changes sit on top of `8ffe699`.
 
 I also proposed adding the tool name to preview prompts; Tahsin rejected it. My test run: Linux sandbox, 114 passed, 3 skipped, on Python 3.11 and 3.12. This docs update is mine.
 
+### Shell tool (2026-12-25)
+
+First-hand for this chat. Code is as of commit `0018ded`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `tools/shell.py` | Tahsin, except the exit-code line | I taught the concepts and reviewed each step. I proposed the translator, the confirm preview and `cwd`. His choices: `ok=True` for any command that ran, a model-chosen timeout with limits, and never shortening the preview. |
+| Exit-code suffix in `shell.py` | Claude | He asked me for it. I wrote it and tested it with PowerShell 7 on Linux. |
+| `cwd` in `hands.py`, shorter logging in `orchestrator.py`, registration in `interaction_echo.py` | Tahsin | `cwd` was my suggestion. The logging change was his own. |
+| `tests/test_shell.py` | Claude | He asked me to write the tests, from now on always. |
+
+My last run: Linux sandbox, 128 passed, 3 skipped on `0018ded`. `run` is faked in most shell tests, so they don't show how PowerShell behaves. The live runs were Tahsin's. This docs update is mine.
+
 ## What I ran, and where
 
 **In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.

@@ -11,7 +11,7 @@ Last updated: 2026-12-25. Paste this whole file into a new chat to continue.
 - Be honest. Don't claim tests passed without running them, and say where they ran (Linux sandbox vs my Windows machine). Informal, concise.
 - For Gemini API facts (parameters, response shapes, SDK names) I have another agent with direct access to the Gemini docs. Don't guess: give me direct, self-contained questions to pass to it, then build from its answers. Treat API details as unverified until they run against my key (Claude's sandbox can't call Gemini).
 - Say plainly which parts of the project are written by AI. I keep `AI_INVOLVEMENT.md` for that.
-- We often work tests-first: Claude writes the tests and checks them against a throwaway implementation that it then deletes; I write the code until they pass. I can ask for that again.
+- **Claude writes the tests, always.** I write the code. Tests-first is fine when I ask for it.
 
 ## Project
 
@@ -40,34 +40,37 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 ## Repo state (2026-12-25)
 
-Checked against commit `ed4a4aa`.
+Checked against commit `0018ded`.
 
 Written and tested:
 
-- `hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0)`. Never raises for a missing binary or a timeout. On timeout the process tree is killed with `taskkill /F /T /PID`.
+- `hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0, cwd=None)`. Never raises for a missing binary or a timeout. On timeout the process tree is killed with `taskkill /F /T /PID`.
 - `contract.py`: `Result`, `ToolSpec` (now with `risky` and an optional `preview(args) -> str`) and `validate_tool_params`.
 - `tools/registry.py`: `ToolRegistry(confirm=None)`, `register`, `get`, `call`, `list_tools`.
 - `tools/middleware.py`: error catching and the confirm gate. No output truncation, timing or logs yet.
 - `tools/files.py`: `make_read_file` (capped at 20,000 characters), `make_tree_dir`, `make_write_file` (risky, with a preview), sharing `_confined_path`.
 - `helper_func.py` (in `handoff/`, not `tools/`): `shorten_repr` for long values, used by `files.py` and `ui/dialogs.py`.
+- `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`; the tool is named after the binary. Risky; the preview shows the starting folder, the whole command and the real timeout. Model-chosen timeout clamped to 5-60 s, default 30. Early version.
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
 - `core/orchestrator.py`: both loop gaps are fixed. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py` (prints how long each request took).
-- `scripts/interaction_echo.py`: live chat with the three file tools on `workspace/` (model `gemini-3.1-flash-lite`), 30 s API timeout, a failed turn no longer ends the session.
+- `scripts/interaction_echo.py`: live chat with the file and shell tools on `workspace/` (model `gemini-3.5-flash-lite`), 30 s API timeout, a failed turn no longer ends the session.
 - `scripts/probe_interactions.py` and `tests/fixtures/`.
 
 Live runs (my machine, output pasted to Claude):
 
 - File tools: list, read, missing file, path escape, and a 12-request multi-step task.
 - `write_file`: created a file after `y`, was blocked after `n`, and refused `../oops.txt`. This run was before the preview was added; the new overwrite prompt has not been reported live.
+- Shell tool (on earlier versions of it): pipes worked, non-ASCII output was fixed, exit codes came through, a 10 s timeout let an 8 s sleep finish. In chat the confirm gate worked, and the model left `workspace` with `cd ..` when asked to try.
+- Not reported on the final version: `cmd /c exit 3 # note`.
 - Occasional freezes, sometimes with Ctrl+C responding late. Cause not confirmed. Most calls took 3 to 13 s, one took 24 s. Since the timeout was added no freeze has been reported.
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-25, `ed4a4aa` plus the confirm-gate follow-ups): 114 passed, 3 skipped (the `taskkill` timeout tests), on Python 3.11 and 3.12.
-- Windows (me): 116 passed, before the raising-preview test was added. Not reported since.
+- Linux sandbox (Claude, 2026-12-25, `0018ded`): 128 passed, 3 skipped (the `taskkill` timeout tests).
+- Windows (me): 131 tests passed.
 
-Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`. Also an empty `scratch.py`.
+Empty files (planned): `config.py`, `core/context.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`. Also an empty `scratch.py`.
 
 ## Build order
 
@@ -80,7 +83,7 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 7. [x] `core/orchestrator.py`, tested against the fake model and run live
 8. [-] (in progress) real tools one by one
    1. [x] files (read, tree, write)
-   2. [ ]shell 
+   2. [x] shell (first version)
    3. [ ]desktop 
    4. [ ]browser 
    5. [ ]screenshot 
@@ -110,6 +113,11 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 - Orchestrator loop exits (fixed 2026-12-24): a reply with no text and no tool calls returns `ok=False, error="model returned empty reply"`. After a refusal the model gets one reply; if it asks for tools again the run stops with `"tool call limit reached"`.
 - After a forced stop or a timeout, function calls can be left unanswered. The docs agent says a plain text message is then accepted but found no guarantee; I saw it work in v1. No code for it.
 - A `preview` replaces the whole confirm message, so the UI does not add the tool name (my call). Non-risky calls are logged by the orchestrator. The `**` in previews stays on purpose; it will matter later.
+- Shell: `ok=True` means the command ran, even with a non-zero exit code; `ok=False` means it never finished or started.
+- Shell: the preview is never shortened, because one dangerous command can hide in the middle of many.
+- Shell: the exit-code suffix starts on a new line so a `#` comment can't swallow it. The last command decides the code.
+- Shell: `cwd` is a starting folder, not a fence. `hands.py` takes `cwd` and `timeout`; the shell tool chooses them.
+- Creating the working folder belongs to the real entry point, not to the tool or the test script.
 - Confirm gate: a risky tool runs only if `confirm` returns exactly `True`. No `confirm` means blocked (fail closed). The asker is passed into the registry, so the middleware never calls `input()`.
 - `preview` lives on `ToolSpec`, so each risky tool writes its own message, and it is a function so it can see the arguments. The gate calls it and passes the text to `confirm`; the UI only prints and asks. If `preview` raises (path outside the folder), the user is never asked.
 - `write_file` overwrites, creates missing folders, and encodes the content before opening the file: `write_text` emptied an existing file when encoding failed.
@@ -135,9 +143,16 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/shell.py`, `tools/
 
 ## Where we are: next task
 
-`tools/shell.py`, starting with the concept: what it hands back to the model, and why it is risky. It can leave the working folder, so it needs `risky` and a `preview` from the start. The `preview` is the whole confirm message, so it must make the action clear by itself.
+Suggested by Claude, not yet decided: output truncation in `tools/middleware.py` (shell output can be huge; it also covers the `tree_dir` item). First concept: which part of a long output to keep.
 
 ## Small follow-ups (not urgent)
+
+Shell:
+
+- In the real entry point: create the working folder first (a missing one is reported as "binary not found" on Linux; Windows not checked) and always pass `work_dir`.
+- Control characters such as `\r` in a command could overwrite part of the preview on screen. Show them visibly.
+- The fallback `RunResult` in `run_command` is unreachable; drop it with the `if`.
+- Not checked: exit codes on Windows PowerShell 5.1 when a command uses `2>&1`.
 
 Confirm gate and file tools:
 
@@ -168,8 +183,8 @@ Older:
 
 ## Where we stopped
 
-Confirm-gate follow-ups are done; my commits for them were not on GitHub when this was written.
+The first shell tool is committed (`0018ded`).
 
-Committed: `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview).
+Committed earlier: `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
 Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.
