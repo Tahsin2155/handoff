@@ -1,15 +1,16 @@
 from handoff.tools.registry import ToolRegistry
 from handoff.model.base import ToolResponse, TurnInput, ModelClient
 from handoff.contract import Result
+from handoff.helper_func import shorten_repr
 
 def _log_tool_call(call, resp: Result):
     details = [
         f"\n--- Tool: {call.name} - {call.call_id} ---",
-        f"Arguments: {call.args}",
+        f"Arguments: {shorten_repr(call.args)}",
         f"Status: {'OK' if resp.ok else 'FAILED'}",
     ]
     if resp.output:
-        details.extend(["Output:", resp.output[:100]])
+        details.extend(["Output:", shorten_repr(resp.output, n=100)])
     if resp.error:
         details.append(f"Error: {resp.error}")
     print("\n".join(details))

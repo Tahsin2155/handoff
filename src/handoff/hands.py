@@ -8,15 +8,16 @@ class RunResult:
     stdout: str = ""
     stderr: str = ""
 
-def run(binary:str, *args: str, timeout: float = 5.0)-> RunResult:
-
+def run(binary:str, *args: str, timeout: float = 5.0, cwd: str | None = None)-> RunResult:
+    timeout = float(timeout)
     try:
         p = subprocess.Popen(
             [binary, *args],
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             encoding="utf-8",
-            errors="replace"
+            errors="replace",
+            cwd=cwd,
         )
         out, err = p.communicate(timeout=timeout)
 

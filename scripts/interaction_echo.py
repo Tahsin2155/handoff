@@ -1,10 +1,22 @@
+# Gemini imports
 from google import genai
-from handoff.tools.registry import ToolRegistry
-from handoff.tools.files import make_read_file, make_tree_dir, make_write_file
-from handoff.model.gemini_client import GeminiClient
-from handoff.core.orchestrator import Orchestrator
 from google.genai import types
+from handoff.model.gemini_client import GeminiClient
+
+# Handoff orchestration imports
+from handoff.core.orchestrator import Orchestrator
+
+# Handoff tool registry imports
+from handoff.tools.registry import ToolRegistry
+
+# Handoff UI imports
 from handoff.ui.dialogs import confirm
+
+# Handoff file tool imports
+from handoff.tools.files import make_read_file, make_tree_dir, make_write_file
+from handoff.tools.shell import make_run_command
+
+
 
 client = genai.Client(
     http_options=types.HttpOptions(timeout=30_000)  # milliseconds
@@ -16,8 +28,9 @@ tool_registry = ToolRegistry(confirm=confirm)
 tool_registry.register(make_tree_dir(work_dir=workspace))
 tool_registry.register(make_read_file(work_dir=workspace))
 tool_registry.register(make_write_file(work_dir=workspace))
+tool_registry.register(make_run_command(binary="powershell", work_dir=workspace))
 
-model = GeminiClient(client, model="gemini-3.1-flash-lite", system_instruction="You are a helpful assistant that can call tools.\nReport the result of tool call to the user.", tools=tool_registry.list_tools())
+model = GeminiClient(client, model="gemini-3.5-flash-lite", system_instruction="You are a helpful assistant that can call tools.\nReport the result of tool call to the user.", tools=tool_registry.list_tools())
 
 orchastrator = Orchestrator(model, tool_registry)
 
