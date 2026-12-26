@@ -39,7 +39,7 @@ Design rules:
 - The model sits behind an interface (`ModelClient`), so the Gemini Interactions API can be swapped for the Live API later. Each turn the orchestrator hands it only the new input (`TurnInput`: user text and/or tool results) and gets a `ModelReply` back (text and/or tool calls). Conversation history is not rebuilt by us; the client chains turns itself (for Interactions, through the previous interaction id).
 - `hands.py` knows nothing about tools, results or the model. It runs a program and reports what happened.
 - Every tool goes through the middleware: confirmation for risky tools, error formatting, timing and logs. So far error catching and confirmation are written.
-- Each tool limits its own output, because it knows what that output looks like. The shell tool cuts the middle of long output; the desktop tool rejects it and says how to ask for less.
+- Each tool limits its own output, because it knows what that output looks like. The shell tool cuts the middle of long output; the desktop tool replaces it with a note about asking for less.
 - File tools are confined to the working directory. The shell tool only *starts* there: a command can `cd ..` or name any path. The confirm prompt, enforced in the middleware, is the guard; there is no sandbox.
 - The desktop tool is **not** risky [assumed for now], on purpose: the model can click, type, close apps, read the clipboard and use real mouse and keyboard input without asking. It asks only when a command has `--force`. Text on screen could steer the model, so don't run it with anything sensitive open.
 
@@ -62,7 +62,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/tools/middleware.py` | partial | `execute(spec, args, confirm)` runs a tool and turns any exception into a failed `Result`. A risky tool runs only if `confirm` returns `True`; the tool's `preview` text is passed to it. Planned: timing, logging. |
 | `src/handoff/tools/files.py` | **done** | `read_file` (up to 20,000 characters), `tree_dir` (depth up to 5) and `write_file` (asks first, warns before overwriting), all confined to the working folder. |
 | `src/handoff/tools/shell.py` | **done** (early) | A PowerShell tool, registered under the name `powershell`. Asks first and shows the whole command, starts in the working folder (**not confined to it**), forwards the exit code, writes UTF-8, takes a timeout of 5 to 60 s (default 30), and truncates long `stdout` and `stderr` separately. |
-| `src/handoff/tools/desktop.py` | partial | One tool, `agent-desktop`, that passes the model's arguments to the binary and turns its JSON reply into a `Result`. Rejects replies over 15,000 characters (except `skills`), takes a timeout of 5 to 60 s (default 30), asks before `--force`. No unit tests yet. |
+| `src/handoff/tools/desktop.py` | partial | One tool, `agent-desktop`, that passes the model's arguments to the binary and turns its JSON reply into a `Result`. Replaces output over 15,000 characters with a note (except `skills`), takes a timeout of 5 to 60 s (default 30), asks before `--force`. No unit tests yet. |
 | `src/handoff/tools/browser.py` | planned | Thin wrapper over `hands.py` for `agent-browser`: control a browser. |
 | `src/handoff/tools/screenshot.py` | planned | Capture the screen for the vision fallback. |
 | `src/handoff/tools/memory.py` | planned | Tools for the model to save and read memory and preferences. |

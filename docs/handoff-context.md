@@ -41,7 +41,7 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 ## Repo state (2026-12-26)
 
-Checked against commit `bf28592`.
+Checked against commit `c28f7a9`.
 
 Written and tested:
 
@@ -52,7 +52,7 @@ Written and tested:
 - `tools/files.py`: `make_read_file` (capped at 20,000 characters), `make_tree_dir`, `make_write_file` (risky, with a preview), sharing `_confined_path`.
 - `helper_func.py`: `shorten_repr`, `truncate(text, limit=8000)` (keeps 70% head and 30% tail, says how much was cut) and `timeout_clamp` (5 to 60 s).
 - `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`. Risky, with a preview. Default timeout 30 s. `stdout` and `stderr` are truncated separately.
-- `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. Rejects `stdout` over 15,000 characters, except for `skills`. No tests yet.
+- `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. Output over 15,000 characters is replaced with a note (except for `skills`); `ok` is left as it was, so a finished action does not look failed. No tests yet.
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
 - `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
@@ -149,7 +149,7 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/browser.py`, `tool
 - Truncation happens inside each tool, not in middleware (my call), because each tool knows its own output.
 - `truncate` is head-heavy (70/30) with an 8,000 character limit. PowerShell output should not be longer than that.
 - Desktop: one tool that controls everything, not risky (my call, after Claude proposed splitting observe and act). Known risk: the model can click, type, close apps, read the clipboard and use `--headed` without asking, and screen text could steer it. Only `--force` asks.
-- Desktop: oversized output is rejected with a hint, not cut, so the model never sees broken JSON.
+- Desktop: oversized output is replaced with a hint, not cut, so the model never sees broken JSON.
 - Desktop: the CLI, not the FFI library. The FFI lacks skeleton mode, `--root` and skills.
 - agent-desktop is pinned at 1.4.1 (envelope version 2.7). Upgraded from 1.2.0, which fixed the slow `launch`.
 
@@ -163,7 +163,6 @@ Desktop:
 
 - Write tests for `tools/desktop.py`.
 - Empty output with exit code 0 is reported as `ok=True`. `[1]`, `{}` or an error without `disposition` raises (middleware catches it).
-- The size check also applies to replies from actions, so a finished action could look failed.
 - A timeout does not say the action may have run. Add "check before retrying".
 - Add to the description or prompt: pass `--app` to `snapshot`, and snapshot again before reporting success.
 - Give `interaction_echo.py` the desktop guide and `platform` guide in its system prompt.
@@ -200,13 +199,12 @@ Older:
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
 - Put the tool-call limit, the model name and the working folder in `config.py`.
 - `tree_dir`: truncate long output (e.g. keep 200 lines, add `(truncated)`).
-- Update `AI_INVOLVEMENT.md`: Claude wrote `tests/test_truncate.py` and this doc update.
 - `scripts/interaction_echo.py`: typo `orchastrator`; the name says echo but it no longer has an echo tool; API timeout belongs in `config.py`.
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
 
-The desktop tool is committed (`bf28592`).
+The desktop tool is committed (`bf28592`), and its output limit was changed in `c28f7a9`.
 
 Committed earlier: `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
