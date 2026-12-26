@@ -54,10 +54,12 @@ def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
         if "skills" in args:
             return to_result(result)
 
-        if len(result.stdout) > 15000:
-            raise ValueError(f"Output too long: {len(result.stdout)} characters (> 15000); consider using the '--skeleton' or `--root` option to reduce output size.")
+        result = to_result(result)
 
-        return to_result(result)
+        if (lent := len(result.output)) > 15000:
+            result.output = (f"Output too long: {lent} characters (> 15000); consider using valid options to get a smaller output or use `--help` to see available options.")
+
+        return result
 
     return ToolSpec(
         name='agent-desktop',

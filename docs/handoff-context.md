@@ -1,6 +1,6 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-25. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-26. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
@@ -12,6 +12,7 @@ Last updated: 2026-12-25. Paste this whole file into a new chat to continue.
 - For Gemini API facts (parameters, response shapes, SDK names) I have another agent with direct access to the Gemini docs. Don't guess: give me direct, self-contained questions to pass to it, then build from its answers. Treat API details as unverified until they run against my key (Claude's sandbox can't call Gemini).
 - Say plainly which parts of the project are written by AI. I keep `AI_INVOLVEMENT.md` for that.
 - **Claude writes the tests, always.** I write the code. Tests-first is fine when I ask for it.
+- Prefer the simpler approach. Prototypes are for inspiration and understanding, not for copying.
 
 ## Project
 
@@ -35,42 +36,46 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 - `contract.py`: shared `ToolSpec` and `Result`.
 - `hands.py`: low-level subprocess layer. Knows nothing about `Result`, tools or the model. Has its own `RunResult`. `tools/desktop.py` and `tools/browser.py` will be thin wrappers that translate `RunResult` into `Result`.
-- `tools/middleware.py`: wraps every tool call. Error catching first; later the confirm gate for risky tools, output truncation, timing and logs.
-- Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too.
+- `tools/middleware.py`: wraps every tool call. Error catching and the confirm gate; later timing and logs. Output limits live inside each tool, not here.
+- Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too. The desktop tool is **not** risky (see decisions) [assuming for now].
 
-## Repo state (2026-12-25)
+## Repo state (2026-12-26)
 
-Checked against commit `0018ded`.
+Checked against commit `bf28592`.
 
 Written and tested:
 
 - `hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0, cwd=None)`. Never raises for a missing binary or a timeout. On timeout the process tree is killed with `taskkill /F /T /PID`.
-- `contract.py`: `Result`, `ToolSpec` (now with `risky` and an optional `preview(args) -> str`) and `validate_tool_params`.
+- `contract.py`: `Result`, `ToolSpec` (with `risky` and an optional `preview(args) -> str`) and `validate_tool_params`.
 - `tools/registry.py`: `ToolRegistry(confirm=None)`, `register`, `get`, `call`, `list_tools`.
-- `tools/middleware.py`: error catching and the confirm gate. No output truncation, timing or logs yet.
+- `tools/middleware.py`: error catching and the confirm gate. No timing or logs yet.
 - `tools/files.py`: `make_read_file` (capped at 20,000 characters), `make_tree_dir`, `make_write_file` (risky, with a preview), sharing `_confined_path`.
-- `helper_func.py` (in `handoff/`, not `tools/`): `shorten_repr` for long values, used by `files.py` and `ui/dialogs.py`.
-- `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`; the tool is named after the binary. Risky; the preview shows the starting folder, the whole command and the real timeout. Model-chosen timeout clamped to 5-60 s, default 30. Early version.
+- `helper_func.py`: `shorten_repr`, `truncate(text, limit=8000)` (keeps 70% head and 30% tail, says how much was cut) and `timeout_clamp` (5 to 60 s).
+- `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`. Risky, with a preview. Default timeout 30 s. `stdout` and `stderr` are truncated separately.
+- `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. Rejects `stdout` over 15,000 characters, except for `skills`. No tests yet.
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
-- `core/orchestrator.py`: both loop gaps are fixed. Still prints tool calls and replies (development logging).
-- `model/base.py`, `model/fake_model.py`, `model/gemini_client.py` (prints how long each request took).
-- `scripts/interaction_echo.py`: live chat with the file and shell tools on `workspace/` (model `gemini-3.5-flash-lite`), 30 s API timeout, a failed turn no longer ends the session.
+- `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
+- `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
+- `scripts/interaction_echo.py`: live chat with the file, shell and desktop tools (model `gemini-3.5-flash-lite`). Its system prompt is minimal, with no desktop guide.
+- `scratch.py`: one-shot desktop run with the desktop guide in the system prompt.
 - `scripts/probe_interactions.py` and `tests/fixtures/`.
 
-Live runs (my machine, output pasted to Claude):
+Desktop runs (my machine, output pasted to Claude, task "Type hello into Notepad"):
 
-- File tools: list, read, missing file, path escape, and a 12-request multi-step task.
-- `write_file`: created a file after `y`, was blocked after `n`, and refused `../oops.txt`. This run was before the preview was added; the new overwrite prompt has not been reported live.
-- Shell tool (on earlier versions of it): pipes worked, non-ASCII output was fixed, exit codes came through, a 10 s timeout let an 8 s sleep finish. In chat the confirm gate worked, and the model left `workspace` with `cd ..` when asked to try.
-- Not reported on the final version: `cmd /c exit 3 # note`.
-- Occasional freezes, sometimes with Ctrl+C responding late. Cause not confirmed. Most calls took 3 to 13 s, one took 24 s. Since the timeout was added no freeze has been reported.
+- 1.2.0, no guide: worked, 17 tool calls. The model added `--force` to get past a blocked `Win+r`.
+- 1.2.0, guide loaded: 9 calls. `launch` took 30.3 s and hit our 30 s timeout, so the model retried it.
+- 1.4.1, guide loaded: 3 calls (`launch`, `snapshot`, `set-value`). `launch` took 1.7 s. The model did not snapshot again to verify.
+- 1.4.1, interactive chat: worked. A bare `snapshot` was 74,098 characters and was rejected; `--skeleton` recovered. `--help` (9,376) and `skills get desktop` (20,877) came through. After `type`, the model reported verification without reading the window again.
+- A compact Notepad snapshot is about 6,900 characters.
+
+Earlier live runs (file tools, `write_file` confirm, shell) worked. Occasional freezes were seen then; cause not confirmed.
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-25, `0018ded`): 128 passed, 3 skipped (the `taskkill` timeout tests).
-- Windows (me): 131 tests passed.
+- Linux sandbox (Claude, 2026-12-26, `bf28592`): 137 passed, 3 skipped (the `taskkill` timeout tests).
+- Windows (me): 140 passed after the truncation work. Not reported for `bf28592`.
 
-Empty files (planned): `config.py`, `core/context.py`, `tools/desktop.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`. Also an empty `scratch.py`.
+Empty files (planned): `config.py`, `core/context.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`.
 
 ## Build order
 
@@ -84,11 +89,11 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/desktop.py`, `tool
 8. [-] (in progress) real tools one by one
    1. [x] files (read, tree, write)
    2. [x] shell (first version)
-   3. [ ]desktop 
+   3. [x] desktop (first version)
    4. [ ]browser 
    5. [ ]screenshot 
    6. [ ]memory 
-   7. [-] the rest of `tools/middleware.py` (confirm gate done; truncation, timing, logs not)
+   7. [-] the rest of `tools/middleware.py` (confirm gate done; timing and logs not; truncation moved into the tools)
 9. [ ] 5-task benchmark
 10. [ ] Gemini Live API experiment
 
@@ -141,11 +146,28 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/desktop.py`, `tool
   - Interactions are stored by default; retention is 55 days on the paid tier and 1 day on the free tier. After that the chain breaks. Model names differ between doc pages: check my own docs and keep the model name in config.
 - Design of `model/gemini_client.py` (built as planned): pure translation functions that need no network, then a thin client. `result_to_text` (our `Result` to JSON text), `build_input(turn)` (only text: a plain string; only tool responses: one `function_result` per response, in order, with `is_error = not ok`; both or neither: `ValueError`, because the orchestrator never sends both and mixing is undocumented), `parse_reply(interaction)` (`text` is `output_text or ""`, one `ToolCall` per `function_call` step, other step types ignored), a function that turns `ToolSpec`s into declarations. Then `generate` calls `client.interactions.create`, stores the new interaction id inside the client and re-sends tools and system instruction. The wire format stays in this one file; `parse_reply` still turns a `None` into `""` at this edge, as a guard.
 
+- Truncation happens inside each tool, not in middleware (my call), because each tool knows its own output.
+- `truncate` is head-heavy (70/30) with an 8,000 character limit. PowerShell output should not be longer than that.
+- Desktop: one tool that controls everything, not risky (my call, after Claude proposed splitting observe and act). Known risk: the model can click, type, close apps, read the clipboard and use `--headed` without asking, and screen text could steer it. Only `--force` asks.
+- Desktop: oversized output is rejected with a hint, not cut, so the model never sees broken JSON.
+- Desktop: the CLI, not the FFI library. The FFI lacks skeleton mode, `--root` and skills.
+- agent-desktop is pinned at 1.4.1 (envelope version 2.7). Upgraded from 1.2.0, which fixed the slow `launch`.
+
 ## Where we are: next task
 
-Suggested by Claude, not yet decided: output truncation in `tools/middleware.py` (shell output can be huge; it also covers the `tree_dir` item). First concept: which part of a long output to keep.
+The browser tool (`tools/browser.py`) with `agent-browser`, following the desktop pattern. First step: run its `--help` and one snapshot and look at the real output. Its version and behaviour have not been checked in v2.
 
 ## Small follow-ups (not urgent)
+
+Desktop:
+
+- Write tests for `tools/desktop.py`.
+- Empty output with exit code 0 is reported as `ok=True`. `[1]`, `{}` or an error without `disposition` raises (middleware catches it).
+- The size check also applies to replies from actions, so a finished action could look failed.
+- A timeout does not say the action may have run. Add "check before retrying".
+- Add to the description or prompt: pass `--app` to `snapshot`, and snapshot again before reporting success.
+- Give `interaction_echo.py` the desktop guide and `platform` guide in its system prompt.
+- `scratch.py` still asks the model to load a guide it already has.
 
 Shell:
 
@@ -165,7 +187,7 @@ Older:
 - `tests/test_fake_model.py`: fix the typo `test_roder_recording`; in `test_exhausted_script` put the first `generate` call outside the `pytest.raises` block; no test checks that the turn of the failing call is still recorded in `turns`.
 - `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
 - `tests/test_registry.py`: check for trailing whitespace.
-- `scratch.py` is an empty tracked file: delete it or git-ignore it.
+- `scratch.py` is tracked and now holds an experiment.
 - Remove the `print`s in `Orchestrator.run` and `GeminiClient.generate`.
 - `gemini_client.py`: `build_input` ends with a redundant `if turn.tool_responses:` (only tool responses can reach it, and the function can fall off the end); two lines have trailing whitespace (14 and 52); `build_tools(spec: ...)` takes a list, so rename the parameter to `specs`; `from google import genai` is only for a type hint, so importing the module needs the SDK installed.
 - `contract.py`: the loop variable `property` in `validate_tool_params` shadows a built-in (use `prop`), and the final bare `return` is redundant.
@@ -178,13 +200,14 @@ Older:
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
 - Put the tool-call limit, the model name and the working folder in `config.py`.
 - `tree_dir`: truncate long output (e.g. keep 200 lines, add `(truncated)`).
+- Update `AI_INVOLVEMENT.md`: Claude wrote `tests/test_truncate.py` and this doc update.
 - `scripts/interaction_echo.py`: typo `orchastrator`; the name says echo but it no longer has an echo tool; API timeout belongs in `config.py`.
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
 
-The first shell tool is committed (`0018ded`).
+The desktop tool is committed (`bf28592`).
 
-Committed earlier: `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
+Committed earlier: `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
 Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.

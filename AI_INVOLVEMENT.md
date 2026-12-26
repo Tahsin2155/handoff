@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-25). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-26). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -111,6 +111,23 @@ First-hand for this chat. Code is as of commit `0018ded`.
 | `tests/test_shell.py` | Claude | He asked me to write the tests, from now on always. |
 
 My last run: Linux sandbox, 128 passed, 3 skipped on `0018ded`. `run` is faked in most shell tests, so they don't show how PowerShell behaves. The live runs were Tahsin's. This docs update is mine.
+
+### Truncation and the desktop tool (2026-12-26)
+
+First-hand for this chat. Code is as of commit `bf28592`. "Typed by Tahsin" means he sent me the code as his own.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `truncate` in `helper_func.py`, and its use in `shell.py` | Tahsin | I laid out the options and suggested counting characters and marking the cut. Head plus tail, the 8,000 limit, the 70/30 split and truncating inside tools instead of middleware were his. I found the walrus, count and boundary bugs. |
+| `timeout_clamp` moved to `helper_func.py` | Tahsin | His own cleanup. |
+| `tools/desktop.py` (82 lines) | Tahsin | I proposed the translator, taking `ok` from the JSON and keeping `retry` and `delivery`. One ungated tool, the 15,000 limit, rejecting instead of cutting and asking before `--force` were his. I had suggested blocking `--force` outright. The `args: list[str]` signature follows my snippet, after I missed that bug in one review. |
+| `tests/test_truncate.py` (64 lines) | Claude | He asked me to write it. |
+| `scratch.py`, desktop lines in `interaction_echo.py` | Tahsin | `scratch.py` follows my snippet for wiring the client, registry and orchestrator. |
+| Upgrade to `agent-desktop` 1.4.1 | Tahsin | His idea. It fixed the slow `launch`, which I had first blamed on `hands.py`; he showed that was wrong. |
+
+He showed me a prototype agent (`omni.py`, not in the repo) for ideas; I don't know who wrote it. At his request I also wrote a two-tool version of `desktop.py` with tests. He didn't like the approach, and none of it is in the repo.
+
+My last run: Linux sandbox, 137 passed, 3 skipped on `bf28592`. `desktop.py` has no tests in the repo. The live desktop runs were Tahsin's, and so is the report of 140 tests passing on Windows after the truncation work. This docs update (README, notes, this file) is mine.
 
 ## What I ran, and where
 
