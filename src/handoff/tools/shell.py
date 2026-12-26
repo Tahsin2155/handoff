@@ -1,7 +1,7 @@
 from handoff.hands import RunResult, run
 from handoff.contract import Result, ToolSpec
 from pathlib import Path
-from handoff.helper_func import truncate
+from handoff.helper_func import truncate, timeout_clamp
 
 def runresult_to_result(result: RunResult) -> Result:
     return Result(
@@ -9,14 +9,6 @@ def runresult_to_result(result: RunResult) -> Result:
         output=f"exit code: {result.exit_code}\n\nstdout:\n{truncate(result.stdout)}\n\nstderr:\n{truncate(result.stderr)}",
         error=result.error
         )
-
-def timeout_clamp(timeout: float) -> float:
-    timeout = float(timeout)
-    if timeout >= 60.0:
-        timeout = 60.0
-    elif timeout <= 5.0:
-        timeout = 5.0
-    return timeout
 
 def make_run_command(binary: str, work_dir: str = "workspace") -> ToolSpec:
     """

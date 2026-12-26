@@ -1,0 +1,82 @@
+from handoff.hands import run, RunResult
+from handoff.contract import Result
+from pathlib import Path
+import json
+
+from handoff.contract import ToolSpec
+from handoff.helper_func import timeout_clamp
+from handoff.ui.dialogs import confirm
+
+
+def to_result(run_result: RunResult) -> Result:
+    if run_result.exit_code is not None:
+        try:
+            desktop_out = json.loads(run_result.stdout)
+
+            ok = desktop_out.get("ok")
+            if ok:
+                output = json.dumps(desktop_out.get("data"))
+                error=None
+            else:
+                output = desktop_out.get("error").get("suggestion", "")
+                err = desktop_out.get("error")
+                error = f"CODE: {err.get('code')}\nMESSAGE: {err.get('message')}\nRETRY: {err.get("disposition").get('retry')}\nDELIVERY: {err.get('disposition').get('delivery')}"
+
+            return Result(ok=ok, output=output, error=error)
+
+        except json.JSONDecodeError:
+            return Result(ok=run_result.exit_code == 0, output=run_result.stdout, error=run_result.stderr)
+    
+    else:
+        ok = run_result.exit_code == 0
+        output = run_result.stdout
+        error = str(run_result.error) + "\n" + run_result.stderr
+
+        return Result(ok=ok, output=output, error=error)
+
+def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
+
+    exe = Path(exe_path).resolve()
+
+    if not exe.exists():
+        raise FileNotFoundError(f"Executable not found at {exe}")
+    if not exe.is_file():
+        raise ValueError(f"Path {exe} is not a file")
+
+    def run_agent_desktop(args: list[str], timeout: int = 30) -> Result:
+
+        if "--force" in args:
+            if not confirm("agent-desktop", {}, "The `--force` flag is being used in 'agent-desktop'. This may lead to unintended consequences. Are you sure you want to proceed?"):
+                return Result(ok=False, error=f"Tool `agent-desktop` execution blocked by user.")
+
+        result = run(str(exe), *args, timeout=timeout_clamp(timeout))
+
+        if "skills" in args:
+            return to_result(result)
+
+        if len(result.stdout) > 15000:
+            raise ValueError(f"Output too long: {len(result.stdout)} characters (> 15000); consider using the '--skeleton' or `--root` option to reduce output size.")
+
+        return to_result(result)
+
+    return ToolSpec(
+        name='agent-desktop',
+        description='A tool for interacting with desktop applications. It can capture snapshots of application windows, retrieve UI elements, and perform actions on them. (Use `--help` for more information. Use `skills` to see available skills.)',
+        run=run_agent_desktop,
+        parameters={
+            "type": "object",
+            "properties": {
+                "args": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                    "description": "Arguments to pass to the agent-desktop executable. For example, ['snapshot', '--app', 'code.exe']."
+                },
+                "timeout": {
+                    "type": "integer",
+                    "description": "Timeout in seconds for the agent-desktop command. Default is 30 seconds.",
+                    "default": 30
+                }
+            },
+            "required": ["args"]
+        }
+    )

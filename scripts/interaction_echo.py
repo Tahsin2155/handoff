@@ -15,6 +15,7 @@ from handoff.ui.dialogs import confirm
 # Handoff file tool imports
 from handoff.tools.files import make_read_file, make_tree_dir, make_write_file
 from handoff.tools.shell import make_run_command
+from handoff.tools.desktop import make_agent_desktop
 
 
 
@@ -29,6 +30,7 @@ tool_registry.register(make_tree_dir(work_dir=workspace))
 tool_registry.register(make_read_file(work_dir=workspace))
 tool_registry.register(make_write_file(work_dir=workspace))
 tool_registry.register(make_run_command(binary="powershell", work_dir=workspace))
+tool_registry.register(make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe"))
 
 model = GeminiClient(client, model="gemini-3.5-flash-lite", system_instruction="You are a helpful assistant that can call tools.\nReport the result of tool call to the user.", tools=tool_registry.list_tools())
 
