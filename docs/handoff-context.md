@@ -1,6 +1,6 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-26. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-27. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
@@ -41,7 +41,7 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 ## Repo state (2026-12-26)
 
-Checked against commit `c28f7a9`.
+Checked against commit `163ae2b`.
 
 Written and tested:
 
@@ -53,10 +53,12 @@ Written and tested:
 - `helper_func.py`: `shorten_repr`, `truncate(text, limit=8000)` (keeps 70% head and 30% tail, says how much was cut) and `timeout_clamp` (5 to 60 s).
 - `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`. Risky, with a preview. Default timeout 30 s. `stdout` and `stderr` are truncated separately.
 - `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. Output over 15,000 characters is replaced with a note (except for `skills`); `ok` is left as it was, so a finished action does not look failed. No tests yet.
+- `tools/browser.py` (new): `make_agent_browser(exe_path, cdp_port=None)`, one tool `agent_browser` taking `args` and `timeout` (default 30 s, clamped 5 to 60). Plain-text output; `to_result` uses the exit code. `--cdp <port>` goes first. Asks before `eval`, `batch`, `--fn`. Output over 15,000 characters is replaced with a note (except `skills`, `--help`, `-h`). Tested in `tests/test_browser.py`.
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
 - `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
-- `scripts/interaction_echo.py`: live chat with the file, shell and desktop tools (model `gemini-3.5-flash-lite`). Its system prompt is minimal, with no desktop guide.
+- `scripts/interaction_echo.py`: live chat with the file, shell, desktop and browser tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). The system prompt is short (says to base answers only on tool output and to say when only part was read), with no desktop guide.
+- `scripts/probe_browser.py`: manual `agent-browser` check through `hands.run`.
 - `scratch.py`: one-shot desktop run with the desktop guide in the system prompt.
 - `scripts/probe_interactions.py` and `tests/fixtures/`.
 
@@ -68,14 +70,22 @@ Desktop runs (my machine, output pasted to Claude, task "Type hello into Notepad
 - 1.4.1, interactive chat: worked. A bare `snapshot` was 74,098 characters and was rejected; `--skeleton` recovered. `--help` (9,376) and `skills get desktop` (20,877) came through. After `type`, the model reported verification without reading the window again.
 - A compact Notepad snapshot is about 6,900 characters.
 
+Browser runs (my machine, Edge over CDP, output pasted to Claude):
+
+- Probe: `connect`, `open`, `snapshot`, `close` all returned through `hands.run`. No pipe hang (assuming no daemon was already running).
+- Before the description mentioned `read`, the model used `eval` with guessed selectors for page text (5 calls on the World War II article, two empty, one error). Its summary went past what it had read.
+- After: it used `read --outline` and `read --filter`. It hit the output limit three times and recovered. `fill` + `press Enter` on Wikipedia search worked.
+- Still wrong after the prompt line: the summary said Japan surrendered in 1939 and covered more than it had read; it typed `snapshot,` (with a comma) twice; it took the page title from the outline instead of `get title`.
+- `eval document.title` showed the confirm prompt and ran after `y`. `n` not tried live. The model reply after it took 38 s.
+
 Earlier live runs (file tools, `write_file` confirm, shell) worked. Occasional freezes were seen then; cause not confirmed.
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-26, `bf28592`): 137 passed, 3 skipped (the `taskkill` timeout tests).
-- Windows (me): 140 passed after the truncation work. Not reported for `bf28592`.
+- Linux sandbox (Claude, 2026-12-27, `163ae2b`): 161 passed, 3 skipped.
+- Windows (me): 164 passed.
 
-Empty files (planned): `config.py`, `core/context.py`, `tools/browser.py`, `tools/screenshot.py`, `tools/memory.py`.
+Empty files (planned): `config.py`, `core/context.py`, `tools/screenshot.py`, `tools/memory.py`.
 
 ## Build order
 
@@ -90,7 +100,7 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/browser.py`, `tool
    1. [x] files (read, tree, write)
    2. [x] shell (first version)
    3. [x] desktop (first version)
-   4. [ ]browser 
+   4. [x] browser (first version)
    5. [ ]screenshot 
    6. [ ]memory 
    7. [-] the rest of `tools/middleware.py` (confirm gate done; timing and logs not; truncation moved into the tools)
@@ -152,12 +162,28 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/browser.py`, `tool
 - Desktop: oversized output is replaced with a hint, not cut, so the model never sees broken JSON.
 - Desktop: the CLI, not the FFI library. The FFI lacks skeleton mode, `--root` and skills.
 - agent-desktop is pinned at 1.4.1 (envelope version 2.7). Upgraded from 1.2.0, which fixed the slow `launch`.
+- Browser: agent-browser pinned at 0.45.0. `skills` needs skill files that are not in the `.exe`: the npm package's `skill-data` folder, placed in `bin/` (works on my machine).
+- Browser: plain text, not `--json` (my point): shorter and easier for the model. The exit code gives `ok`; a failure with empty stderr reports the exit code; a warning on success goes into `output`. The page URL is not in snapshots (`get url`).
+- Browser: the code adds `--cdp`, not the model or memory. A forgotten `connect` (for example after `close`) silently starts a blank browser and reports success. The port is per-machine setup (I use Edge, low PC resources), so it belongs in config, not memory.
+- Browser: our flags go first, because everything after `--` is read as input. Build a new list; don't change the model's `args`.
+- Browser: oversized output is replaced, not cut (my call): a cut could drop a button or field without the model knowing.
+- Browser: not risky as a whole [assuming for now]; `eval`, `batch` and `wait --fn` ask first. It is a blocklist, not a security boundary.
 
 ## Where we are: next task
 
-The browser tool (`tools/browser.py`) with `agent-browser`, following the desktop pattern. First step: run its `--help` and one snapshot and look at the real output. Its version and behaviour have not been checked in v2.
+The screenshot tool (`tools/screenshot.py`), per the build order. First step: decide how an image reaches the model. `Result.output` is a string today, and the Gemini client sends results as JSON text, so ask the docs agent what a `function_result` accepts for images.
 
 ## Small follow-ups (not urgent)
+
+Browser:
+
+- Blocklist not audited. Without asking: `cookies`, `storage`, `auth`, `clipboard`, `upload`, `download`, `screenshot`, `pdf`, `plugin add`, and launch flags such as `--executable-path`. File paths are not confined to the workspace.
+- Move `cdp_port` and the exe path into `config.py`.
+- The confirm message asks twice (mine ends "Allow JavaScript execution?", then `confirm` asks again).
+- `--filter` on a top heading returns the whole page (194,441 characters seen).
+- Not checked: what happens when the browser is not running on the port.
+- For the benchmark: summaries that claim more than was read; wrong dates.
+- A 38 s model reply, longer than the 30 s client timeout. SDK retries are a guess, unchecked. Maybe related to the earlier freezes.
 
 Desktop:
 
@@ -193,7 +219,7 @@ Older:
 - Decide what `GeminiClient.generate` does when an interaction is not `completed` or `requires_action` (never seen yet).
 - `tools/registry.py` imports `ToolCall` from `model/base.py`, so the tool layer now depends on the model layer. Keep it on purpose, or move `ToolCall` to `contract.py`.
 - `hands.py` after a timeout: we never call `communicate()` again after `taskkill`, so the pipes are not closed explicitly and partial output is lost. Could call it once the tree is dead.
-- Browser launches may need a longer timeout than the 5.0 default; the browser wrapper can pass its own.
+- The browser wrapper passes its own timeout (30 s default) to `hands.run`.
 - The three timeout tests in `test_hands.py` skip when `taskkill` is missing, so they only run on Windows. Claude verified their logic in a Linux sandbox using a fake `taskkill`, not the real one.
 
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
@@ -204,8 +230,8 @@ Older:
 
 ## Where we stopped
 
-The desktop tool is committed (`bf28592`), and its output limit was changed in `c28f7a9`.
+The browser tool is committed (`163ae2b`). Build order item 8: screenshot and memory are left.
 
-Committed earlier: `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
+Earlier: `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
 Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.

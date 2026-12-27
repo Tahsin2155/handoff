@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-26). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-27). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -128,6 +128,20 @@ First-hand for this chat. Code is as of commit `bf28592`. "Typed by Tahsin" mean
 He showed me a prototype agent (`omni.py`, not in the repo) for ideas; I don't know who wrote it. At his request I also wrote a two-tool version of `desktop.py` with tests. He didn't like the approach, and none of it is in the repo.
 
 My last run: Linux sandbox, 137 passed, 3 skipped on `bf28592`. `desktop.py` has no tests in the repo. The live desktop runs were Tahsin's, and so is the report of 140 tests passing on Windows after the truncation work. This docs update (README, notes, this file) is mine.
+
+### Browser tool (2026-12-27)
+
+First-hand for this chat. Code is as of commit `163ae2b`. "Typed by Tahsin" means he sent me the code as his own.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `tools/browser.py` (77 lines) | Tahsin | Built one step at a time from my explanations and reviews. Plain text instead of JSON was his point, after I had proposed JSON. Replacing instead of cutting long output was his, after I had proposed cutting. Using Edge over CDP was his; he had the model connect, and I proposed that the code add `--cdp`, in front. I proposed the JavaScript gate; my first rule missed `wait --fn`. I found the bugs he then fixed. |
+| Wording the model reads | partly Claude | The `read` and `--filter` lines in the tool description, the option list in the "Output too long" note, and the sentence "Base answers only on what the tools returned. If you read only part, say so." in the system prompt are my text, which he pasted in. |
+| `scripts/interaction_echo.py` changes | Tahsin | Registration and prompt variable. |
+| `scripts/probe_browser.py` (8 lines) | Claude, edited by Tahsin | My snippet; he saved it, added `connect 9222` and changed the printing. |
+| `tests/test_browser.py` (162 lines) | Claude | All tests. |
+
+My runs: Linux sandbox, with the real `agent-browser` 0.45.0 Linux binary and headless Chromium, and 161 passed, 3 skipped on `163ae2b`. The Windows, Edge and Gemini runs were Tahsin's. This docs update (README, notes, this file) is mine.
 
 ## What I ran, and where
 

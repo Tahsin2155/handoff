@@ -62,7 +62,7 @@ def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
         return result
 
     return ToolSpec(
-        name='agent-desktop',
+        name='agent_desktop',
         description='A tool for interacting with desktop applications. It can capture snapshots of application windows, retrieve UI elements, and perform actions on them. (Use `--help` for more information. Use `skills` to see available skills.)',
         run=run_agent_desktop,
         parameters={
