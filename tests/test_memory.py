@@ -2,8 +2,8 @@ import pytest
 from handoff.tools import memory
 from handoff.model.base import ToolCall
 from handoff.tools.registry import ToolRegistry
-from handoff.tools.memory import make_read_memory_tool, make_write_memory_tool, make_str_replace_tool
-from handoff.tools.memory import build_index, read_memory, write_memory, str_replace
+from handoff.tools.memory import make_read_memory_tool, make_write_memory_tool, make_update_memory_tool
+from handoff.tools.memory import build_index, read_memory, write_memory, update_memory
 
 
 def write(root, rel, text):
@@ -64,20 +64,20 @@ def test_write_returns_new_version(tmp_path):
     version = write_memory(root, "a.md", "one", None)
     assert version == read_memory(root, "a.md")[1]
 
-def test_str_replace(tmp_path):
+def test_update_memory(tmp_path):
     root = str(tmp_path)
     version = write_memory(root, "a.md", "tea tea coffee", None)
 
     with pytest.raises(ValueError):
-        str_replace(root, "a.md", "tea", "milk", version)   # appears twice
+        update_memory(root, "a.md", "tea", "milk", version)   # appears twice
 
-    str_replace(root, "a.md", "coffee", "milk", version)
+    update_memory(root, "a.md", "coffee", "milk", version)
     assert read_memory(root, "a.md")[0] == "tea tea milk"
 
 
 def call(root, name, **args):
     registry = ToolRegistry(confirm=lambda *_: True)
-    for make in (make_read_memory_tool, make_write_memory_tool, make_str_replace_tool):
+    for make in (make_read_memory_tool, make_write_memory_tool, make_update_memory_tool):
         registry.register(make(root))
     return registry.call(ToolCall(call_id="1", name=name, args=args))
 
@@ -88,7 +88,7 @@ def test_tools_write_edit_and_read(tmp_path):
     assert created.ok, created.error
 
     version = read_memory(root, "a.md")[1]
-    edited = call(root, "str_replace", rel_path="a.md", old="tea",
+    edited = call(root, "update_memory", rel_path="a.md", old="tea",
                   new="milk", expected_version=version)
     assert edited.ok, edited.error
 

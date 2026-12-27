@@ -160,14 +160,16 @@ The question about images in the Gemini API was answered by Tahsin's docs agent.
 
 ### Memory tool (2026-12-27)
 
-First-hand for this chat. "Typed by Tahsin" means he sent me the code as his own.
+First-hand for this chat. Code is as of commit `ad541c5`. "Typed by Tahsin" means he sent me the code as his own.
 
 | Part | Typed by | Design and notes |
 |---|---|---|
-| `tools/memory.py` | Tahsin, much of it from my snippets | The goal (memory like Claude's) was his. I proposed the layout: profile, preferences, an index, versioned writes. The frontmatter reader, the index loop, the path check and the versioned write closely follow code I gave in chat. He wrote the prompt builder and the three tool wrappers; I found their bugs. |
+| `tools/memory.py` | Tahsin, much of it from my snippets | The goal (memory like Claude's) was his. I proposed the layout: profile, preferences, an index, versioned writes. The frontmatter reader, the index loop, the path check and the versioned write closely follow code I gave in chat. He wrote the prompt builder and the tool wrappers; I found their bugs. `append_memory` was his idea; its body follows my snippet. |
 | `tests/test_memory.py` | Claude | All tests. |
+| `scripts/interaction_echo.py` refactor, memory wiring, memory rules in the prompt | Claude | He asked me to do it. He added the later two prompt rules (my wording) and the `append_memory` registration. |
+| `/memory` in `.gitignore` | Claude | |
 
-My runs were in a Linux sandbox, with a fake Gemini client for the script. I have not run memory against the real API or on Windows.
+My last run: Linux sandbox, 181 passed, 3 skipped on `ad541c5`. I ran the script with a fake Gemini client only. The live Gemini and Windows runs were Tahsin's; I saw the output he pasted, except for the `append_memory` run, which he reported. This docs update (README, notes, this file) is mine.
 
 ## What I ran, and where
 

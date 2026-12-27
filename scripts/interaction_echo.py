@@ -13,7 +13,7 @@ from handoff.tools.files import make_read_file, make_tree_dir, make_write_file
 from handoff.tools.memory import (
     build_memory_prompt,
     make_read_memory_tool,
-    make_str_replace_tool,
+    make_update_memory_tool,
     make_write_memory_tool,
     make_append_memory_tool,
 )
@@ -44,10 +44,10 @@ What to save:
 Never save: passwords, API keys, card or ID numbers.
 
 How to save:
-- To change a file, use str_replace or write_memory with its current version as expected_version.
+- To change a file, use update_memory or write_memory with its current version as expected_version.
 - To create a file, call write_memory without expected_version.
-- Memory paths are relative to the memory folder. Use only the memory tools for them (read_memory, write_memory, str_replace, append_memory), never read_file or write_file.
-- To add new information to an existing file, use append_memory. To change what is there, use str_replace.
+- Memory paths are relative to the memory folder. Use only the memory tools for them (read_memory, write_memory, update_memory, append_memory), never read_file or write_file.
+- To add new information to an existing file, use append_memory. To change what is there, use update_memory.
 - Every save returns a new version. Use that one next time. The versions below are from the start of this chat.
 - If a save is rejected, read the file again, then retry.
 - Files other than profile.md and preferences.md start with:
@@ -68,7 +68,7 @@ def build_registry() -> ToolRegistry:
         make_screenshot_tool(),
         make_read_memory_tool(MEMORY_DIR),
         make_write_memory_tool(MEMORY_DIR),
-        make_str_replace_tool(MEMORY_DIR),
+        make_update_memory_tool(MEMORY_DIR),
         make_append_memory_tool(MEMORY_DIR),
     ):
         registry.register(tool)

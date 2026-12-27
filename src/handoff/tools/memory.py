@@ -64,7 +64,7 @@ def write_memory(root: str, rel_path: str, content: str, expected_version: str |
     
     return _version(data)
 
-def str_replace(root: str, rel_path: str, old: str, new: str, expected_version: str) -> str:
+def update_memory(root: str, rel_path: str, old: str, new: str, expected_version: str) -> str:
     content, current_version = read_memory(root, rel_path)
 
     if content.count(old) == 1:
@@ -157,17 +157,17 @@ def make_write_memory_tool(root: str) -> ToolSpec:
         run=write_memory_tool,
     )
 
-def make_str_replace_tool(root: str) -> ToolSpec:
+def make_update_memory_tool(root: str) -> ToolSpec:
 
-    def str_replace_tool(rel_path: str, old: str, new: str, expected_version: str) -> Result:
-        new_version = str_replace(root, rel_path, old, new, expected_version)
+    def update_memory_tool(rel_path: str, old: str, new: str, expected_version: str) -> Result:
+        new_version = update_memory(root, rel_path, old, new, expected_version)
         return Result(
             ok=True,
             output=f"New version: {new_version}"
         )
 
     return ToolSpec(
-        name="str_replace",
+        name="update_memory",
         description="Replace a string in an existing memory file.",
         parameters={
             "type": "object",
@@ -191,7 +191,7 @@ def make_str_replace_tool(root: str) -> ToolSpec:
             },
             "required": ["rel_path", "old", "new", "expected_version"]
         },
-        run=str_replace_tool,
+        run=update_memory_tool,
     )
 
 def make_append_memory_tool(root: str) -> ToolSpec:

@@ -41,7 +41,7 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 ## Repo state (2026-12-26)
 
-Checked against commit `87a65f6`.
+Checked against commit `ad541c5`.
 
 Written and tested:
 
@@ -57,7 +57,8 @@ Written and tested:
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
 - `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
-- `scripts/interaction_echo.py`: live chat with the file, shell, desktop, browser and screenshot tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). The system prompt is short (says to base answers only on tool output and to say when only part was read), with no desktop guide.
+- `tools/memory.py` (new): `.md` files under a memory root. `make_read_memory_tool`, `make_write_memory_tool`, `make_update_memory_tool`, `make_append_memory_tool` (tools `read_memory`, `write_memory`, `update_memory`, `append_memory`), none risky. `build_memory_prompt(root)` gives `profile.md` and `preferences.md` in full with their versions, then an index (path: description). The version is a SHA-256 of the file bytes. Tested in `tests/test_memory.py`, except `build_memory_prompt`.
+- `scripts/interaction_echo.py`: refactored by Claude (`build_registry`, `build_system_prompt`, `chat`, `main`). Live chat with the file, shell, desktop, browser, screenshot and memory tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). Creates `workspace/` and `memory/`. The system prompt has the base rules, the memory rules and the memory snapshot, with no desktop guide.
 - `tools/screenshot.py` (new): `make_screenshot_tool()`, one risky tool `screenshot` (`agent-desktop screenshot`). `ok=True` only when `output` is a base64 image. `build_input` sends that as `image/png`. Tested in `tests/test_screenshot.py`.
 - `scripts/probe_image.py`: live check of an image in a `function_result`.
 - `scripts/probe_browser.py`: manual `agent-browser` check through `hands.run`.
@@ -89,10 +90,19 @@ Earlier live runs (file tools, `write_file` confirm, shell) worked. Occasional f
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-27, `87a65f6`): 166 passed, 3 skipped.
-- Windows (me): 169 passed.
+- Linux sandbox (Claude, 2026-12-27, `ad541c5`): 181 passed, 3 skipped.
+- Windows (me): 184 passed at `ad541c5`.
 
-Empty files (planned): `config.py`, `core/context.py`, `tools/memory.py`.
+Empty files (planned): `config.py`, `core/context.py`.
+
+Memory runs (my machine, output pasted to Claude):
+
+- Created `profile.md` and `preferences.md`; `update_memory` updated the profile with its version.
+- Asked to save project memory, the model first used `write_file` into `workspace/projects/`, then told me it was memory. A rule was added to the prompt afterwards.
+- Asked to port those files, it made 5 reads in one turn and 5 writes in the next, each with a `description:`.
+- In a new session it read `projects/handoff.md` from the index and answered from it.
+- `append_memory` added a dark mode preference (my report).
+- It hit the 20 tool call limit while browsing my site; `continue` recovered. One reply took 46.6 s.
 
 ## Build order
 
@@ -109,7 +119,7 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/memory.py`.
    3. [x] desktop (first version)
    4. [x] browser (first version)
    5. [x] screenshot (first version)
-   6. [ ]memory 
+   6. [x] memory (first version)
    7. [-] the rest of `tools/middleware.py` (confirm gate done; timing and logs not; truncation moved into the tools)
 9. [ ] 5-task benchmark
 10. [ ] Gemini Live API experiment
@@ -178,14 +188,27 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/memory.py`.
 - Screenshot: captured through `agent-desktop`, so no new library.
 - Screenshot: the image travels in `Result.output` as base64 (my call, after Claude proposed a separate `image` field): simpler, fewer changes. The catch: for this tool `ok=True` must always mean "output is an image".
 - Screenshot: risky, so it asks every time.
+- Memory: modelled on Claude's (my request): plain files, two always-loaded files and an index. No database or embeddings.
+- Memory: writes and replacements take `expected_version` (`None` only to create). `append_memory` takes none, because it only adds to an existing file, so the model can append without reading first. The catch: the same fact can be saved twice.
+- Memory: not risky (for now). Claude suggested gating writes, because page or screen text could get saved and then load in every session. The prompt rule against it is not enforcement.
+- Gemini accepted `"type": ["string", "null"]` for an optional parameter (live, `write_memory`).
 - `confirm` waits 1 s after the answer, for every tool (on purpose).
 - `cls` quits the chat script (my habit); `quit` no longer does.
 
 ## Where we are: next task
 
-The memory tool (`tools/memory.py`), per the build order. Nothing designed yet. Open questions: what gets stored, where, who writes it, and how it reaches the model (`ModelClient` setup goes in the constructor). Setup such as the CDP port belongs in config, not memory.
+Memory is in (`ad541c5`). Next: the rest of `tools/middleware.py` (timing and logs), then the 5-task benchmark.
 
 ## Small follow-ups (not urgent)
+
+Memory:
+
+- A non-UTF-8 `.md` file makes `build_index` raise, so startup fails. Add `errors="replace"` in `read_description`.
+- Test `build_memory_prompt`.
+- The prompt is a snapshot from startup: files created during a chat are not in its index until restart.
+- The memory rules live in `interaction_echo.py`; move them to `core/context.py`.
+- `update_memory` could be `update_memory_memory`, so it is clearly a memory tool.
+- A missing file in `append_memory` or `read_memory` is an error; only `write_memory` creates.
 
 Screenshot:
 
@@ -204,7 +227,7 @@ Browser:
 - `--filter` on a top heading returns the whole page (194,441 characters seen).
 - Not checked: what happens when the browser is not running on the port.
 - For the benchmark: summaries that claim more than was read; wrong dates.
-- A 38 s model reply, longer than the 30 s client timeout. SDK retries are a guess, unchecked. Maybe related to the earlier freezes.
+- Model replies of 38 s and 46.6 s, longer than the 30 s client timeout. SDK retries are a guess, unchecked. Maybe related to the earlier freezes.
 
 Desktop:
 
@@ -216,7 +239,7 @@ Desktop:
 
 Shell:
 
-- In the real entry point: create the working folder first (a missing one is reported as "binary not found" on Linux; Windows not checked) and always pass `work_dir`.
+- In the real entry point: create the working folder first, as `interaction_echo.py` now does (a missing one is reported as "binary not found" on Linux; Windows not checked), and always pass `work_dir`.
 - Control characters such as `\r` in a command could overwrite part of the preview on screen. Show them visibly.
 - The fallback `RunResult` in `run_command` is unreachable; drop it with the `if`.
 - Not checked: exit codes on Windows PowerShell 5.1 when a command uses `2>&1`.
@@ -245,13 +268,13 @@ Older:
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
 - Put the tool-call limit, the model name and the working folder in `config.py`.
 - `tree_dir`: truncate long output (e.g. keep 200 lines, add `(truncated)`).
-- `scripts/interaction_echo.py`: typo `orchastrator`; the name says echo but it no longer has an echo tool; API timeout belongs in `config.py`.
+- `scripts/interaction_echo.py`: the name says echo but it no longer has an echo tool; its settings (model, timeout, paths, port) belong in `config.py`.
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
 
-The screenshot tool is committed (`87a65f6`). Build order item 8: memory is left.
+The memory tools are committed (`ad541c5`). Build order item 8 is done apart from middleware timing and logs (item 7 in its list).
 
-Earlier: `163ae2b` (browser), `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
+Earlier: `87a65f6` (screenshot), `163ae2b` (browser), `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
 Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.
