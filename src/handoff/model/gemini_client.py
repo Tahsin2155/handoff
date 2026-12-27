@@ -44,13 +44,24 @@ def build_input(turn: TurnInput) -> str | list[dict]:
     if turn.tool_responses:
         turn_input = []
         for tool_response in turn.tool_responses:
-            turn_input.append({
-                "type": "function_result",
-                "call_id": tool_response.call_id,
-                "name": tool_response.name,
-                "result": [{'type': 'text', 'text': result_to_text(tool_response.result)}],
-                "is_error": not tool_response.result.ok
-            })
+            if tool_response.name == "screenshot" and tool_response.result.ok:
+                turn_input.append({
+                    "type": "function_result",
+                    "call_id": tool_response.call_id,
+                    "name": tool_response.name,
+                    "result": [
+                        {'type': 'image', 'mime_type': 'image/png', 'data': tool_response.result.output}
+                    ],
+                    "is_error": not tool_response.result.ok
+                })
+            else:
+                turn_input.append({
+                    "type": "function_result",
+                    "call_id": tool_response.call_id,
+                    "name": tool_response.name,
+                    "result": [{'type': 'text', 'text': result_to_text(tool_response.result)}],
+                    "is_error": not tool_response.result.ok
+                })
         return turn_input
     
 def build_tools(spec : list[ToolSpec]) -> list[dict]:

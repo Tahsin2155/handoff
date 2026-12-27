@@ -1,4 +1,5 @@
 from handoff.helper_func import shorten_repr
+import time
 
 def confirm(name: str, args: dict, preview: str | None = None) -> bool:
     if preview is not None:
@@ -9,4 +10,5 @@ def confirm(name: str, args: dict, preview: str | None = None) -> bool:
         print(f"Arguments: {args_str}")
     
     answer = input("Do you want to proceed? [yes(y)/no]: ").strip().lower()
+    time.sleep(1)
     return answer in ["yes", "y"]
