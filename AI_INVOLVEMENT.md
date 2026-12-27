@@ -158,6 +158,17 @@ First-hand for this chat. Code is as of commit `87a65f6`.
 
 The question about images in the Gemini API was answered by Tahsin's docs agent. My runs: Linux sandbox with a faked `run`, 166 passed, 3 skipped on `87a65f6`. The live runs and the 169 passed on Windows were his. This docs update is mine.
 
+### Memory tool (2026-12-27)
+
+First-hand for this chat. "Typed by Tahsin" means he sent me the code as his own.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `tools/memory.py` | Tahsin, much of it from my snippets | The goal (memory like Claude's) was his. I proposed the layout: profile, preferences, an index, versioned writes. The frontmatter reader, the index loop, the path check and the versioned write closely follow code I gave in chat. He wrote the prompt builder and the three tool wrappers; I found their bugs. |
+| `tests/test_memory.py` | Claude | All tests. |
+
+My runs were in a Linux sandbox, with a fake Gemini client for the script. I have not run memory against the real API or on Windows.
+
 ## What I ran, and where
 
 **In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.
