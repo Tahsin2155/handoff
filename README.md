@@ -2,7 +2,7 @@
 
 Handoff v2 is a modular agent harness for Windows: it gives an AI model a working environment (shell, files, a browser, the desktop) and runs the loop of *ask the model, run its tool calls, feed the results back*.
 
-**Status: early.** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching and a confirm gate for risky tools), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`), a first PowerShell tool (still early), a first desktop tool (run live, no unit tests yet), a first browser tool (tested and run live) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Context, config, the screenshot and memory tools and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
+**Status: early.** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching and a confirm gate for risky tools), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`), a first PowerShell tool (still early), a first desktop tool (run live, no unit tests yet), a first browser tool (tested and run live), a first screenshot tool (tested and run live) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Context, config, the memory tool and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
 
 Handoff v1 (a Gemini computer-use agent) lives on the `main` branch. v2 is a rebuild on the `handoffv2` branch, not a patch of v1.
 
@@ -43,6 +43,7 @@ Design rules:
 - File tools are confined to the working directory. The shell tool only *starts* there: a command can `cd ..` or name any path. The confirm prompt, enforced in the middleware, is the guard; there is no sandbox.
 - The desktop tool is **not** risky [assumed for now], on purpose: the model can click, type, close apps, read the clipboard and use real mouse and keyboard input without asking. It asks only when a command has `--force`. Text on screen could steer the model, so don't run it with anything sensitive open.
 - The browser tool is also not gated as a whole. It asks before `eval`, `batch` and `wait --fn`, which run JavaScript. That is a blocklist, **not a security boundary**: without asking, the model can act on any site the browser profile is logged into, read cookies, and use commands that take file paths (`upload`, `download`, `screenshot`, `pdf`), which are not confined to the working folder. Give it a separate browser profile with nothing sensitive in it.
+- The screenshot tool is risky: it asks before every capture. The image is sent to the Gemini API, so check what is on screen before saying yes.
 
 ## Files
 
@@ -58,16 +59,16 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/core/context.py` | planned | Builds what the model sees: system prompt, memory and preferences, conversation history. |
 | `src/handoff/model/base.py` | **done** | The model interface and the data that crosses it. `ModelClient` (a `Protocol` with one method, `generate(turn) -> ModelReply`), `TurnInput` (user text and/or `ToolResponse` list), `ToolResponse` (a `call_id`, the tool `name` and a `Result`), `ModelReply` (text and a list of `ToolCall`) and `ToolCall` (`call_id`, `name`, `args`). An empty text is `""` and no tool calls is `[]`, never `None`. |
 | `src/handoff/model/fake_model.py` | **done** | `FakeModel`: a scripted model for tests, no network. It returns the `ModelReply` objects it was given, in order, records every `TurnInput` it receives in `turns`, and raises `RuntimeError` when the script runs out. |
-| `src/handoff/model/gemini_client.py` | **done** | `GeminiClient`, a `ModelClient` for the Gemini Interactions API (Beta), plus pure functions that translate results, turn input, replies and tool declarations. Given a real `genai.Client`, `generate` calls the live API. It chains turns by interaction id and re-sends the tools and system instruction each turn. A Live API client is planned later behind the same interface. |
+| `src/handoff/model/gemini_client.py` | **done** | `GeminiClient`, a `ModelClient` for the Gemini Interactions API (Beta), plus pure functions that translate results, turn input, replies and tool declarations. Given a real `genai.Client`, `generate` calls the live API. It chains turns by interaction id and re-sends the tools and system instruction each turn. A Live API client is planned later behind the same interface. A successful `screenshot` result is sent as a PNG image; every other result is sent as JSON text. |
 | `src/handoff/tools/registry.py` | **done** | `ToolRegistry`: `register` a `ToolSpec` (a duplicate name raises `ValueError`), `get` one by name, `list_tools()`, and `call(tool_call)`, which runs a `ToolCall` through the middleware. An unknown name returns a failed `Result` that lists the registered tools. |
 | `src/handoff/tools/middleware.py` | partial | `execute(spec, args, confirm)` runs a tool and turns any exception into a failed `Result`. A risky tool runs only if `confirm` returns `True`; the tool's `preview` text is passed to it. Planned: timing, logging. |
 | `src/handoff/tools/files.py` | **done** | `read_file` (up to 20,000 characters), `tree_dir` (depth up to 5) and `write_file` (asks first, warns before overwriting), all confined to the working folder. |
 | `src/handoff/tools/shell.py` | **done** (early) | A PowerShell tool, registered under the name `powershell`. Asks first and shows the whole command, starts in the working folder (**not confined to it**), forwards the exit code, writes UTF-8, takes a timeout of 5 to 60 s (default 30), and truncates long `stdout` and `stderr` separately. |
 | `src/handoff/tools/desktop.py` | partial | One tool, `agent-desktop`, that passes the model's arguments to the binary and turns its JSON reply into a `Result`. Replaces output over 15,000 characters with a note (except `skills`), takes a timeout of 5 to 60 s (default 30), asks before `--force`. No unit tests yet. |
 | `src/handoff/tools/browser.py` | **done** (first version, pre-mature) | One tool, `agent_browser`, that passes the model's arguments to `agent-browser` and returns its plain-text output. With `cdp_port` set it puts `--cdp <port>` first, to drive an already running browser. Asks before `eval`, `batch` and `--fn`. Replaces output over 15,000 characters with a note (except `skills`, `--help`, `-h`). Takes a timeout of 5 to 60 s (default 30). |
-| `src/handoff/tools/screenshot.py` | planned | Capture the screen for the vision fallback. |
+| `src/handoff/tools/screenshot.py` | **done** (first version) | One tool, `screenshot`, that captures through `agent-desktop`. Asks first every time. `ok=True` only when there is a base64 image; anything else is an error with its reason. |
 | `src/handoff/tools/memory.py` | planned | Tools for the model to save and read memory and preferences. |
-| `src/handoff/ui/dialogs.py` | **done** | `confirm()`: a terminal y/n prompt for risky actions. A popup can replace it later. |
+| `src/handoff/ui/dialogs.py` | **done** | `confirm()`: a terminal y/n prompt for risky actions. A popup can replace it later. It waits 1 s after the answer, for every tool. |
 | `src/handoff/helper_func.py` | **done** | Shortens long values for display, truncates long tool output (head and tail, 8,000 characters by default) and clamps timeouts. |
 | `tests/test_hands.py` | **done** | Tests for `hands.run`: success, non-zero exit, missing binary, invalid and valid UTF-8, timeout, and killing a grandchild process on timeout. |
 | `tests/test_registry.py` | **done** | Registry tests: calling and listing tools, duplicate and unknown names, plus the middleware cases (missing arguments, a tool that raises). |
@@ -80,10 +81,12 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `scratch.py` | experiment | One-shot run that asks the agent to type into Notepad, with the desktop guide in the system prompt. Calls the live API. |
 | `tests/test_files.py` | **done** | `read_file`, `tree_dir` and `write_file` (including its preview), with paths that try to leave the working folder. |
 | `tests/conftest.py` | **done** | Shared echo tool and registry fixture. |
-| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file, shell, desktop and browser tools (browser on CDP port 9222). Calls the Interactions API. |
+| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file, shell, desktop, browser and screenshot tools (browser on CDP port 9222). Calls the Interactions API. `exit` or `cls` quits. |
 | `tests/test_contract.py` | **done** | Parameter schema validation in `ToolSpec`. |
 | `tests/test_gemini_client.py` | **done** | The translation functions, with fakes and with captured real responses from `tests/fixtures/`. |
 | `tests/test_gemini_generate.py` | **done** | `GeminiClient.generate` against a faked SDK. |
+| `tests/test_screenshot.py` | **done** | The screenshot result handling and how it reaches Gemini. |
+| `scripts/probe_image.py` | done | Manual check that the live API reads an image returned in a `function_result`. Needs `shot.png` and `GEMINI_API_KEY`. |
 | `scripts/probe_browser.py` | done | Manual check that `agent-browser` calls return through `hands.run` on Windows. |
 | `scripts/probe_interactions.py` | done | Manual probe of the live API. Needs `GEMINI_API_KEY`. |
 | `tests/test_model_base.py` | **done** | Two fresh `ModelReply` objects must not share one `tool_calls` list. |
@@ -145,6 +148,6 @@ The three timeout tests in `test_hands.py` need Windows `taskkill`, and two of t
 5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
 6. [x] `model/gemini_client.py`: the real Gemini Interactions client (built before the orchestrator so the interface fits the API's response format)
 7. [x] minimal `core/orchestrator.py`, tested against the fake model, with a per-run limit on tool calls
-8. [ ] the real tools one by one (files, and a first version of shell, desktop and browser done; next screenshot, memory) and the rest of `tools/middleware.py`
+8. [ ] the real tools one by one (files, and a first version of shell, desktop, browser and screenshot done; next memory) and the rest of `tools/middleware.py`
 9. [ ] a 5-task benchmark
 10. [ ] Gemini Live API experiment

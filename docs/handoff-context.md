@@ -41,7 +41,7 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 ## Repo state (2026-12-26)
 
-Checked against commit `163ae2b`.
+Checked against commit `87a65f6`.
 
 Written and tested:
 
@@ -57,9 +57,11 @@ Written and tested:
 - `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
 - `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
-- `scripts/interaction_echo.py`: live chat with the file, shell, desktop and browser tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). The system prompt is short (says to base answers only on tool output and to say when only part was read), with no desktop guide.
+- `scripts/interaction_echo.py`: live chat with the file, shell, desktop, browser and screenshot tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). The system prompt is short (says to base answers only on tool output and to say when only part was read), with no desktop guide.
+- `tools/screenshot.py` (new): `make_screenshot_tool()`, one risky tool `screenshot` (`agent-desktop screenshot`). `ok=True` only when `output` is a base64 image. `build_input` sends that as `image/png`. Tested in `tests/test_screenshot.py`.
+- `scripts/probe_image.py`: live check of an image in a `function_result`.
 - `scripts/probe_browser.py`: manual `agent-browser` check through `hands.run`.
-- `scratch.py`: one-shot desktop run with the desktop guide in the system prompt.
+- `scratch.py`: tracked, now emptied.
 - `scripts/probe_interactions.py` and `tests/fixtures/`.
 
 Desktop runs (my machine, output pasted to Claude, task "Type hello into Notepad"):
@@ -78,14 +80,19 @@ Browser runs (my machine, Edge over CDP, output pasted to Claude):
 - Still wrong after the prompt line: the summary said Japan surrendered in 1939 and covered more than it had read; it typed `snapshot,` (with a comma) twice; it took the page title from the outline instead of `get title`.
 - `eval document.title` showed the confirm prompt and ran after `y`. `n` not tried live. The model reply after it took 38 s.
 
+Screenshot runs (my machine, output pasted to Claude):
+
+- `probe_image.py`: `gemini-3.5-flash-lite` read small text and formulas from a PNG returned in a `function_result`.
+- The model identified the browser (Edge) from a screenshot. `y` works with the current `to_result`; `n` blocked cleanly with the reason sent as text and no API error.
+
 Earlier live runs (file tools, `write_file` confirm, shell) worked. Occasional freezes were seen then; cause not confirmed.
 
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-27, `163ae2b`): 161 passed, 3 skipped.
-- Windows (me): 164 passed.
+- Linux sandbox (Claude, 2026-12-27, `87a65f6`): 166 passed, 3 skipped.
+- Windows (me): 169 passed.
 
-Empty files (planned): `config.py`, `core/context.py`, `tools/screenshot.py`, `tools/memory.py`.
+Empty files (planned): `config.py`, `core/context.py`, `tools/memory.py`.
 
 ## Build order
 
@@ -101,7 +108,7 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/screenshot.py`, `t
    2. [x] shell (first version)
    3. [x] desktop (first version)
    4. [x] browser (first version)
-   5. [ ]screenshot 
+   5. [x] screenshot (first version)
    6. [ ]memory 
    7. [-] the rest of `tools/middleware.py` (confirm gate done; timing and logs not; truncation moved into the tools)
 9. [ ] 5-task benchmark
@@ -168,12 +175,26 @@ Empty files (planned): `config.py`, `core/context.py`, `tools/screenshot.py`, `t
 - Browser: our flags go first, because everything after `--` is read as input. Build a new list; don't change the model's `args`.
 - Browser: oversized output is replaced, not cut (my call): a cut could drop a button or field without the model knowing.
 - Browser: not risky as a whole [assuming for now]; `eval`, `batch` and `wait --fn` ask first. It is a blocklist, not a security boundary.
+- Screenshot: captured through `agent-desktop`, so no new library.
+- Screenshot: the image travels in `Result.output` as base64 (my call, after Claude proposed a separate `image` field): simpler, fewer changes. The catch: for this tool `ok=True` must always mean "output is an image".
+- Screenshot: risky, so it asks every time.
+- `confirm` waits 1 s after the answer, for every tool (on purpose).
+- `cls` quits the chat script (my habit); `quit` no longer does.
 
 ## Where we are: next task
 
-The screenshot tool (`tools/screenshot.py`), per the build order. First step: decide how an image reaches the model. `Result.output` is a string today, and the Gemini client sends results as JSON text, so ask the docs agent what a `function_result` accepts for images.
+The memory tool (`tools/memory.py`), per the build order. Nothing designed yet. Open questions: what gets stored, where, who writes it, and how it reaches the model (`ModelClient` setup goes in the constructor). Setup such as the CDP port belongs in config, not memory.
 
 ## Small follow-ups (not urgent)
+
+Screenshot:
+
+- `build_input` picks images by the tool name `screenshot`. Renaming the tool breaks it silently.
+- Screenshots taken with `agent_browser` or `agent-desktop` do not reach the model as images.
+- The model's `args` go straight to `agent-desktop screenshot`, so it can probably choose a file path (not checked).
+- PNG is assumed.
+- The description says to use `--help` first; that comes back as an error result. Drop the line or the `args`.
+- The default exe path is inside the tool; move it to config.
 
 Browser:
 
@@ -192,7 +213,6 @@ Desktop:
 - A timeout does not say the action may have run. Add "check before retrying".
 - Add to the description or prompt: pass `--app` to `snapshot`, and snapshot again before reporting success.
 - Give `interaction_echo.py` the desktop guide and `platform` guide in its system prompt.
-- `scratch.py` still asks the model to load a guide it already has.
 
 Shell:
 
@@ -212,7 +232,7 @@ Older:
 - `tests/test_fake_model.py`: fix the typo `test_roder_recording`; in `test_exhausted_script` put the first `generate` call outside the `pytest.raises` block; no test checks that the turn of the failing call is still recorded in `turns`.
 - `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
 - `tests/test_registry.py`: check for trailing whitespace.
-- `scratch.py` is tracked and now holds an experiment.
+- `scratch.py` is tracked and may hold experiments.
 - Remove the `print`s in `Orchestrator.run` and `GeminiClient.generate`.
 - `gemini_client.py`: `build_input` ends with a redundant `if turn.tool_responses:` (only tool responses can reach it, and the function can fall off the end); two lines have trailing whitespace (14 and 52); `build_tools(spec: ...)` takes a list, so rename the parameter to `specs`; `from google import genai` is only for a type hint, so importing the module needs the SDK installed.
 - `contract.py`: the loop variable `property` in `validate_tool_params` shadows a built-in (use `prop`), and the final bare `return` is redundant.
@@ -230,8 +250,8 @@ Older:
 
 ## Where we stopped
 
-The browser tool is committed (`163ae2b`). Build order item 8: screenshot and memory are left.
+The screenshot tool is committed (`87a65f6`). Build order item 8: memory is left.
 
-Earlier: `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
+Earlier: `163ae2b` (browser), `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
 Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.

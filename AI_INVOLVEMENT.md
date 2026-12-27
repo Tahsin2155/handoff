@@ -143,6 +143,21 @@ First-hand for this chat. Code is as of commit `163ae2b`. "Typed by Tahsin" mean
 
 My runs: Linux sandbox, with the real `agent-browser` 0.45.0 Linux binary and headless Chromium, and 161 passed, 3 skipped on `163ae2b`. The Windows, Edge and Gemini runs were Tahsin's. This docs update (README, notes, this file) is mine.
 
+### Screenshot tool (2026-12-27)
+
+First-hand for this chat. Code is as of commit `87a65f6`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `tools/screenshot.py`: `to_result` | Claude | Tahsin asked me to write the fix after two tests kept failing. |
+| `tools/screenshot.py`: tool, preview, spec | Tahsin | His design. I fixed the list default on `args`; he fixed the function's name. |
+| `model/gemini_client.py` image branch | Tahsin | Image in `output` was his choice over the `image` field I proposed. |
+| `ui/dialogs.py` delay, `interaction_echo.py` changes | Tahsin | |
+| `scripts/probe_image.py` | Claude | My snippet, saved by him. |
+| `tests/test_screenshot.py` | Claude | All tests. |
+
+The question about images in the Gemini API was answered by Tahsin's docs agent. My runs: Linux sandbox with a faked `run`, 166 passed, 3 skipped on `87a65f6`. The live runs and the 169 passed on Windows were his. This docs update is mine.
+
 ## What I ran, and where
 
 **In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.
