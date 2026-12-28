@@ -46,7 +46,11 @@ def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
     def run_agent_desktop(args: list[str], timeout: int = 30) -> Result:
 
         if "--force" in args:
-            if (answer := confirm("agent-desktop", {}, "The `--force` flag is being used in 'agent-desktop'. This may lead to unintended consequences. Are you sure you want to proceed?")) is not True:
+            if (answer := confirm("agent-desktop", {}, f"The `--force` flag is being used in 'agent-desktop'. This may lead to unintended consequences. args: {' '.join(args)}")) is not True:
+                return Result(ok=False, error=blocked_message("agent-desktop", answer))
+        
+        if "--headed" in args:
+            if (answer := confirm("agent-desktop", {}, f"The `--headed` flag is being used in 'agent-desktop'. This may cause the application to display a user interface or interrupt your current workflow. args: {' '.join(args)}")) is not True:
                 return Result(ok=False, error=blocked_message("agent-desktop", answer))
 
         result = run(str(exe), *args, timeout=timeout_clamp(timeout))

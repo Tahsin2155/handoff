@@ -30,7 +30,7 @@ def make_screenshot_tool(agent_desktop_exe_path: str = "./bin/agent-desktop-1.4.
 
     return ToolSpec(
         name="screenshot",
-        description="Takes a screenshot to take a look of the screen. Before the first screenshot use `--help` to see the available options.",
+        description="Takes a screenshot to take a look of the screen.",
         run=screenshot,
         parameters={
             "type": "object",

@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-28). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-29). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -192,6 +192,26 @@ First-hand for this chat. Code is as of commit `8eaed35`.
 | New and changed tests in `test_dialogs.py`, `test_middleware.py`, `test_browser.py`, `test_desktop.py` | Claude | All tests. |
 
 In the same chat, after the logging work, he shortened my start-time line in the prompt to its first sentence. This docs update (README, notes, this file) is mine. My last run: Linux sandbox, 195 passed, 3 skipped on `8eaed35`. The live Gemini and Windows runs were his.
+
+### Benchmark and prompt rules (2026-12-29)
+
+First-hand for this chat.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| The 5 benchmark tasks and their pass checks | Claude | I proposed them. Tahsin ran them on his machine and sent me the logs. |
+| Behaviour rules in the system prompt | Tahsin pasted them, wording mostly mine | He chose which to keep, and dropped my `--headed` rule in favour of a confirm in code. |
+| `--headed` confirm and showing the command in `desktop.py` | Tahsin | I suggested showing the command and checking `is not True`. The confirm was his idea. |
+
+Later the same day, at his request:
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| "Open, control and close apps only with agent_desktop" rule | Claude | My wording, after his failed runs. |
+| "native apps" in the tool order line | Claude | His wording. |
+| Removing the `--help` sentence from the `screenshot` description | Claude | |
+
+These docs updates are mine. My last run: Linux sandbox, 195 passed, 3 skipped, on `10a3517` plus all the benchmark changes.
 
 ## What I ran, and where
 
