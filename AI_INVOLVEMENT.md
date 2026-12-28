@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-27). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-28). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -180,6 +180,18 @@ First-hand for this chat.
 | Timing and outcome logs in `middleware.py`, `basicConfig` in `interaction_echo.py` | Tahsin | I explained each step and found the bugs. He chose the log levels. |
 | Arguments and one-line errors in the logs, the chat start time in the prompt, the `chat` confirm in `browser.py` | Claude | He asked me to do it. |
 | `tests/test_middleware_timing.py`, one new test in `tests/test_browser.py` | Claude | All tests. |
+
+### Confirm-prompt redirect (2026-12-28)
+
+First-hand for this chat. Code is as of commit `8eaed35`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| Three-way `confirm` in `ui/dialogs.py`, passing the text on in `middleware.py`, `browser.py`, `desktop.py` | Tahsin | The idea was his. I proposed `bool \| str`, warned that `if not confirm(...)` would run the tool on typed text, and found the Enter and walrus bugs. The prompt wording is his. |
+| `blocked_message` in `helper_func.py` | Tahsin, from my snippet | I proposed the helper and gave its code; he changed the wording. |
+| New and changed tests in `test_dialogs.py`, `test_middleware.py`, `test_browser.py`, `test_desktop.py` | Claude | All tests. |
+
+In the same chat, after the logging work, he shortened my start-time line in the prompt to its first sentence. This docs update (README, notes, this file) is mine. My last run: Linux sandbox, 195 passed, 3 skipped on `8eaed35`. The live Gemini and Windows runs were his.
 
 ## What I ran, and where
 

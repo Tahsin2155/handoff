@@ -38,6 +38,6 @@ def execute(spec: ToolSpec, args: dict, confirm=None) -> Result:
         finally:
             end_time = perf_counter()
     except Exception as e:
-        result = Result(ok=False, error=f"{type(e).__name__}: {str(e)}")
+        result = Result(ok=False, error=f"{type(e).__name__}: {e}")
         logger.warning(f"FAILURE: {spec.name} - {end_time - start_time:.4f}s args={shown} error={one_line(result.error)}")
         return result

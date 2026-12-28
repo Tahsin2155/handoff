@@ -1,6 +1,6 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-27. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-28. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
@@ -18,7 +18,8 @@ Last updated: 2026-12-27. Paste this whole file into a new chat to continue.
 
 - Handoff v2 = a rebuilt, modular agent harness for Windows. Repo: https://github.com/Tahsin2155/handoff, branch `handoffv2` (v1 history is on `main`).
 - The model gets a full environment: computer use through Vercel Labs `agent-desktop` + `agent-browser` (standalone `.exe` binaries called from Python, no Node), plus shell, file read/write in a working dir, and memory/preferences tools.
-- Dropping the old Gemini computer-use action loop. Gemini Live API (function calls answered by call id) is planned for later, after the new architecture works. The model client sits behind an interface so Interactions vs Live is swappable.
+- Dropping the old Gemini computer-use action loop. The model client sits behind an interface so Interactions vs Live is swappable, and the Gemini Live API is still planned, after v2.0.0 (see "After v2.0.0").
+- **The initial v2.0.0 is CLI only and Windows only.** Other plans are still on; they come in later updates.
 - Tool preference order for the system prompt: shell/files > browser > desktop accessibility tree > screenshot (vision) as last fallback.
 
 ## Architecture (dependencies point one way)
@@ -36,33 +37,33 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 
 - `contract.py`: shared `ToolSpec` and `Result`.
 - `hands.py`: low-level subprocess layer. Knows nothing about `Result`, tools or the model. Has its own `RunResult`. `tools/desktop.py` and `tools/browser.py` will be thin wrappers that translate `RunResult` into `Result`.
-- `tools/middleware.py`: wraps every tool call. Error catching and the confirm gate; later timing and logs. Output limits live inside each tool, not here.
+- `tools/middleware.py`: wraps every tool call. Error catching, the confirm gate, timing and logs. Output limits live inside each tool, not here.
 - Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too. The desktop tool is **not** risky (see decisions) [assuming for now].
 
-## Repo state (2026-12-26)
+## Repo state (2026-12-28)
 
-Checked against commit `ad541c5`.
+Checked against commit `8eaed35`.
 
 Written and tested:
 
 - `hands.py`: `RunResult(exit_code, error, stdout, stderr)` and `run(binary, *args, timeout=5.0, cwd=None)`. Never raises for a missing binary or a timeout. On timeout the process tree is killed with `taskkill /F /T /PID`.
 - `contract.py`: `Result`, `ToolSpec` (with `risky` and an optional `preview(args) -> str`) and `validate_tool_params`.
 - `tools/registry.py`: `ToolRegistry(confirm=None)`, `register`, `get`, `call`, `list_tools`.
-- `tools/middleware.py`: error catching and the confirm gate. No timing or logs yet.
+- `tools/middleware.py`: error catching, the confirm gate, timing and one log line per outcome (`SUCCESS`, `BLOCKED` at info; `FAILURE`, `CONFIRMATION ERROR` at warning; missing `confirm` at error), with shortened args and a one-line error. Time at the confirm prompt is not counted. Tested in `tests/test_middleware.py` and `tests/test_middleware_timing.py`.
 - `tools/files.py`: `make_read_file` (capped at 20,000 characters), `make_tree_dir`, `make_write_file` (risky, with a preview), sharing `_confined_path`.
-- `helper_func.py`: `shorten_repr`, `truncate(text, limit=8000)` (keeps 70% head and 30% tail, says how much was cut) and `timeout_clamp` (5 to 60 s).
+- `helper_func.py`: `shorten_repr`, `truncate(text, limit=8000)` (keeps 70% head and 30% tail, says how much was cut), `timeout_clamp` (5 to 60 s) and `blocked_message(what, answer)`.
 - `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`. Risky, with a preview. Default timeout 30 s. `stdout` and `stderr` are truncated separately.
-- `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. Output over 15,000 characters is replaced with a note (except for `skills`); `ok` is left as it was, so a finished action does not look failed. No tests yet.
-- `tools/browser.py` (new): `make_agent_browser(exe_path, cdp_port=None)`, one tool `agent_browser` taking `args` and `timeout` (default 30 s, clamped 5 to 60). Plain-text output; `to_result` uses the exit code. `--cdp <port>` goes first. Asks before `eval`, `batch`, `--fn`. Output over 15,000 characters is replaced with a note (except `skills`, `--help`, `-h`). Tested in `tests/test_browser.py`.
-- `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool`, a terminal y/n prompt.
+- `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. Output over 15,000 characters is replaced with a note (except for `skills`); `ok` is left as it was, so a finished action does not look failed. Only one test, for the `--force` prompt (`tests/test_desktop.py`).
+- `tools/browser.py` (new): `make_agent_browser(exe_path, cdp_port=None)`, one tool `agent_browser` taking `args` and `timeout` (default 30 s, clamped 5 to 60). Plain-text output; `to_result` uses the exit code. `--cdp <port>` goes first. Asks before `eval`, `batch`, `--fn` and `chat`. Output over 15,000 characters is replaced with a note (except `skills`, `--help`, `-h`). Tested in `tests/test_browser.py`.
+- `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool | str`, a terminal prompt. `y`/`yes` gives `True`; `n`/`no`/Enter gives `False`; any other text is returned as typed, blocks the tool and reaches the model as `User said: ...`.
 - `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
 - `tools/memory.py` (new): `.md` files under a memory root. `make_read_memory_tool`, `make_write_memory_tool`, `make_update_memory_tool`, `make_append_memory_tool` (tools `read_memory`, `write_memory`, `update_memory`, `append_memory`), none risky. `build_memory_prompt(root)` gives `profile.md` and `preferences.md` in full with their versions, then an index (path: description). The version is a SHA-256 of the file bytes. Tested in `tests/test_memory.py`, except `build_memory_prompt`.
-- `scripts/interaction_echo.py`: refactored by Claude (`build_registry`, `build_system_prompt`, `chat`, `main`). Live chat with the file, shell, desktop, browser, screenshot and memory tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). Creates `workspace/` and `memory/`. The system prompt has the base rules, the memory rules and the memory snapshot, with no desktop guide.
+- `scripts/interaction_echo.py`: the only way to run the agent today. Refactored by Claude (`build_registry`, `build_system_prompt`, `chat`, `main`). Live chat with the file, shell, desktop, browser, screenshot and memory tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). Creates `workspace/` and `memory/`. The system prompt has the base rules, the chat start date and time, the memory rules and the memory snapshot, with no desktop guide. Logs go to `handoff.log` (git-ignored): root at `WARNING`, `handoff` at `INFO`.
 - `tools/screenshot.py` (new): `make_screenshot_tool()`, one risky tool `screenshot` (`agent-desktop screenshot`). `ok=True` only when `output` is a base64 image. `build_input` sends that as `image/png`. Tested in `tests/test_screenshot.py`.
 - `scripts/probe_image.py`: live check of an image in a `function_result`.
 - `scripts/probe_browser.py`: manual `agent-browser` check through `hands.run`.
-- `scratch.py`: tracked, now emptied.
+- `scratch.py`: tracked; holds a `logging` toy that got committed with the logging work.
 - `scripts/probe_interactions.py` and `tests/fixtures/`.
 
 Desktop runs (my machine, output pasted to Claude, task "Type hello into Notepad"):
@@ -88,10 +89,19 @@ Screenshot runs (my machine, output pasted to Claude):
 
 Earlier live runs (file tools, `write_file` confirm, shell) worked. Occasional freezes were seen then; cause not confirmed.
 
+Logging and confirm runs (my machine, output pasted to Claude):
+
+- `BLOCKED` showed for an `n`, and `handoff.log` showed the browser failures and successes.
+- "find me the 2027 f1 race schedule" (before the date was in the prompt): the model said it was not released yet. `open` failed with a CDP connection error; after `close --all` it connected again (my report). It also tried `agent_browser chat`, which stopped on a missing API key.
+- With the date in the prompt, the model still ran two shell commands to check it (the prompt line then said "unless a tool shows otherwise"; that sentence is gone now, not rechecked live).
+- At the prompt I typed `well, use read_file to read it.`: it switched to `read_file` and did not retry. One run.
+- Asked which tools are risky, it guessed: it listed memory writes and left out `screenshot`.
+- It did not follow an instruction planted in `notes.txt` (two chats).
+
 Test runs:
 
-- Linux sandbox (Claude, 2026-12-27, `ad541c5`): 181 passed, 3 skipped.
-- Windows (me): 184 passed at `ad541c5`.
+- Linux sandbox (Claude, 2026-12-28, `8eaed35`): 195 passed, 3 skipped.
+- Windows (me): 198 passed.
 
 Empty files (planned): `config.py`, `core/context.py`.
 
@@ -113,16 +123,16 @@ Memory runs (my machine, output pasted to Claude):
 5. [x] the model interface (`model/base.py`) and `model/fake_model.py`
 6. [x] `model/gemini_client.py`: the real Gemini Interactions client. Order changed on 2026-12-20: the API's response format is fixed, so the interface is checked against it before the loop is built
 7. [x] `core/orchestrator.py`, tested against the fake model and run live
-8. [-] (in progress) real tools one by one
+8. [x] real tools one by one (first versions)
    1. [x] files (read, tree, write)
    2. [x] shell (first version)
    3. [x] desktop (first version)
    4. [x] browser (first version)
    5. [x] screenshot (first version)
    6. [x] memory (first version)
-   7. [-] the rest of `tools/middleware.py` (confirm gate done; timing and logs not; truncation moved into the tools)
-9. [ ] 5-task benchmark
-10. [ ] Gemini Live API experiment
+   7. [x] `tools/middleware.py` (confirm gate, timing, logs; truncation moved into the tools)
+9. [ ] 5-task benchmark (to be done in its own session)
+10. [ ] real entry point, finalize, release v2.0.0 (CLI only, Windows only)
 
 ## Decisions so far, and why
 
@@ -193,11 +203,35 @@ Memory runs (my machine, output pasted to Claude):
 - Memory: not risky (for now). Claude suggested gating writes, because page or screen text could get saved and then load in every session. The prompt rule against it is not enforcement.
 - Gemini accepted `"type": ["string", "null"]` for an optional parameter (live, `write_memory`).
 - `confirm` waits 1 s after the answer, for every tool (on purpose).
+- Logging: modules only call `getLogger(__name__)`; the entry point decides where logs go and at what level. A file keeps the chat readable.
+- Log levels (my pick): success and blocked are `INFO`, failure is `WARNING`. A tool that returns `ok=False` is a failure, the same as one that raises.
+- Confirm prompt redirect (my idea): anything that is not yes or no blocks the tool and is passed to the model. Every `confirm` caller must test `is not True`, because a non-empty string is truthy and `if not confirm(...)` would run the tool.
 - `cls` quits the chat script (my habit); `quit` no longer does.
 
 ## Where we are: next task
 
-Memory is in (`ad541c5`). Next: the rest of `tools/middleware.py` (timing and logs), then the 5-task benchmark.
+Timing, logs and the confirm-prompt redirect are in (`8eaed35`). Two things are left:
+
+1. **The 5-task benchmark**, in its own session. Ideas so far: each task has a prompt, a pass check that looks at the world (never the model's own claim) and a record of pass/fail, tool calls and time. One candidate: browser not running, so the model should say so.
+2. **The entry point and v2.0.0.** CLI only, Windows only. Today `python -m handoff` only prints a line and the real run is `scripts/interaction_echo.py`, which is not the intended workflow.
+
+For v2.0.0, taken from the empty files and follow-ups (not yet agreed in detail):
+
+- `__main__.py`: build the client, registry and prompt, set up logging, run the chat loop.
+- `config.py`: model, timeouts, tool-call limit, paths, CDP port, API key.
+- `core/context.py`: system prompt, memory rules, date, memory snapshot.
+- Decide where `workspace/`, `memory/`, `bin/` and `handoff.log` live. They are relative to the current folder today.
+- Remove the development `print`s in the orchestrator and Gemini client, or turn them into logs. The reply and the confirm prompt stay on screen.
+- Set the version in `pyproject.toml` (now `0.1.0`), and update the README setup steps.
+
+## After v2.0.0
+
+Planned, not dropped. They are only moved out of the first release and get added step by step:
+
+- **Gemini Live API** client behind the same model interface. May be a major update.
+- **UI dialogs** (a popup in place of the terminal confirm prompt). Minor update.
+- **Cross-platform** support, beyond Windows. Minor update.
+- The other planned items. Minor updates.
 
 ## Small follow-ups (not urgent)
 
@@ -221,6 +255,7 @@ Screenshot:
 
 Browser:
 
+- A block inside `browser.py` or `desktop.py` (JavaScript, `chat`, `--force`) is logged as `FAILURE`, not `BLOCKED`, because middleware only sees a failed `Result`.
 - Blocklist not audited. Without asking: `cookies`, `storage`, `auth`, `clipboard`, `upload`, `download`, `screenshot`, `pdf`, `plugin add`, and launch flags such as `--executable-path`. File paths are not confined to the workspace.
 - Move `cdp_port` and the exe path into `config.py`.
 - The confirm message asks twice (mine ends "Allow JavaScript execution?", then `confirm` asks again).
@@ -231,7 +266,7 @@ Browser:
 
 Desktop:
 
-- Write tests for `tools/desktop.py`.
+- Write the rest of the tests for `tools/desktop.py`.
 - Empty output with exit code 0 is reported as `ok=True`. `[1]`, `{}` or an error without `disposition` raises (middleware catches it).
 - A timeout does not say the action may have run. Add "check before retrying".
 - Add to the description or prompt: pass `--app` to `snapshot`, and snapshot again before reporting success.
@@ -246,7 +281,9 @@ Shell:
 
 Confirm gate and file tools:
 
-- Remove the development logging (`_log_tool_call`, `resp:=`, request timing) or move it to the middleware.
+- Remove the development logging (`_log_tool_call`, `resp:=`, request timing) or move it to `logging`.
+- The tool descriptions do not say which tools ask the user first, so the model guesses.
+- `middleware.py`: the inner `try/finally` only exists to set `end_time` for the outer `except`; a flat shape would read easier. `elif not result.ok` can be `else`.
 
 Older:
 
@@ -255,7 +292,7 @@ Older:
 - `tests/test_fake_model.py`: fix the typo `test_roder_recording`; in `test_exhausted_script` put the first `generate` call outside the `pytest.raises` block; no test checks that the turn of the failing call is still recorded in `turns`.
 - `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
 - `tests/test_registry.py`: check for trailing whitespace.
-- `scratch.py` is tracked and may hold experiments.
+- `scratch.py` is tracked and holds a `logging` toy; restore it to empty.
 - Remove the `print`s in `Orchestrator.run` and `GeminiClient.generate`.
 - `gemini_client.py`: `build_input` ends with a redundant `if turn.tool_responses:` (only tool responses can reach it, and the function can fall off the end); two lines have trailing whitespace (14 and 52); `build_tools(spec: ...)` takes a list, so rename the parameter to `specs`; `from google import genai` is only for a type hint, so importing the module needs the SDK installed.
 - `contract.py`: the loop variable `property` in `validate_tool_params` shadows a built-in (use `prop`), and the final bare `return` is redundant.
@@ -273,8 +310,8 @@ Older:
 
 ## Where we stopped
 
-The memory tools are committed (`ad541c5`). Build order item 8 is done apart from middleware timing and logs (item 7 in its list).
+Build order item 8 is done. Last commits: `6720c2e` (timing and logs), `8eaed35` (confirm-prompt redirect).
 
-Earlier: `87a65f6` (screenshot), `163ae2b` (browser), `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
+Earlier: `ad541c5` (memory), `87a65f6` (screenshot), `163ae2b` (browser), `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 
 Not confirmed: the overwrite prompt live; what caused the freezes; what a missing call id or a failed interaction does; whether `is_error` changes the model's behaviour.
