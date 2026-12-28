@@ -160,3 +160,10 @@ def test_normal_commands_do_not_ask(calls, asked, exe):
     make_agent_browser(exe).run(args=["snapshot", "-i"])
     assert asked == []
     assert len(calls) == 1
+
+
+def test_chat_needs_a_yes(calls, asked, exe):
+    result = browser.make_agent_browser(str(exe)).run(args=["chat", "find the schedule"])
+
+    assert not result.ok
+    assert asked and calls == []

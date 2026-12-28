@@ -146,7 +146,7 @@ def make_write_file(work_dir: str = "workspace") -> ToolSpec:
     """
     root = Path(work_dir).resolve()
 
-    def preview(args: dict) -> str:
+    def _preview(args: dict) -> str:
         """
         Generates a preview of the content to be written to a file, ensuring it is within the working directory.
         
@@ -210,5 +210,5 @@ def make_write_file(work_dir: str = "workspace") -> ToolSpec:
         },
         run=write_file,
         risky=True,
-        preview=preview
+        preview=_preview
     )

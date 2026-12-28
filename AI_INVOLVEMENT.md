@@ -171,6 +171,16 @@ First-hand for this chat. Code is as of commit `ad541c5`. "Typed by Tahsin" mean
 
 My last run: Linux sandbox, 181 passed, 3 skipped on `ad541c5`. I ran the script with a fake Gemini client only. The live Gemini and Windows runs were Tahsin's; I saw the output he pasted, except for the `append_memory` run, which he reported. This docs update (README, notes, this file) is mine.
 
+### Middleware logging (2026-12-28)
+
+First-hand for this chat.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| Timing and outcome logs in `middleware.py`, `basicConfig` in `interaction_echo.py` | Tahsin | I explained each step and found the bugs. He chose the log levels. |
+| Arguments and one-line errors in the logs, the chat start time in the prompt, the `chat` confirm in `browser.py` | Claude | He asked me to do it. |
+| `tests/test_middleware_timing.py`, one new test in `tests/test_browser.py` | Claude | All tests. |
+
 ## What I ran, and where
 
 **In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.

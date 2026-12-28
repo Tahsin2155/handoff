@@ -1,6 +1,8 @@
 """Terminal chat with Handoff's tools and memory, using the Gemini Interactions API."""
 
+from datetime import datetime
 from pathlib import Path
+import logging
 
 from google import genai
 from google.genai import types
@@ -76,7 +78,9 @@ def build_registry() -> ToolRegistry:
 
 
 def build_system_prompt() -> str:
-    return "\n\n".join([BASE_PROMPT, MEMORY_RULES, build_memory_prompt(MEMORY_DIR)])
+    started = datetime.now().astimezone().strftime("%A, %d %B %Y, %H:%M (UTC%z)")
+    clock = f"This chat started on {started}."
+    return "\n\n".join([BASE_PROMPT, clock, MEMORY_RULES, build_memory_prompt(MEMORY_DIR)])
 
 
 def chat(orchestrator: Orchestrator) -> None:
@@ -113,4 +117,12 @@ def main() -> None:
 
 
 if __name__ == "__main__":
+    logging.basicConfig(
+        filename="handoff.log",
+        encoding="utf-8",
+        level=logging.WARNING,
+        format="%(asctime)s %(levelname)-7s %(name)s | %(message)s",
+        datefmt="%H:%M:%S",
+    )
+    logging.getLogger("handoff").setLevel(logging.INFO)
     main()

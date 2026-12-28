@@ -41,6 +41,16 @@ def make_agent_browser(exe_path: str, cdp_port: int | None = None) -> ToolSpec:
                     error="Tool `agent-browser` JavaScript execution was blocked by the user.",
                 )
 
+        if "chat" in args:
+            if not confirm(
+                "agent-browser",
+                {},
+                "`chat` hands the instruction to another AI, which then controls the browser.\n"
+                f"Arguments: {' '.join(args)}\n\n"
+                "Allow it?",
+            ):
+                return Result(ok=False, error="Tool `agent-browser` chat was blocked by the user.")
+
         if cdp_port is not None:
             args = ["--cdp", str(cdp_port)] + args
 
