@@ -2,11 +2,14 @@ import pytest
 from handoff.ui.dialogs import confirm
 
 
-@pytest.mark.parametrize("answer, expected", [("y", True), ("YES", True), (" y ", True), ("", False), ("n", False), ("yep", False)])
-def test_only_a_clear_yes_approves(monkeypatch, answer, expected):
+@pytest.mark.parametrize("answer, expected", [("y", True), ("YES", True), (" y ", True), ("", False), ("n", False), ("NO", False),
+    ("yep", "yep"), ("Use read_file Instead", "Use read_file Instead")])
+def test_answers_are_yes_no_or_the_users_words(monkeypatch, answer, expected):
     monkeypatch.setattr("builtins.input", lambda prompt="": answer)
 
-    assert confirm("write_file", {"path": "a.txt"}) is expected
+    answered = confirm("write_file", {"path": "a.txt"})
+
+    assert type(answered) is type(expected) and answered == expected
 
 
 def test_shows_the_tool_and_args_before_asking(monkeypatch, capsys):

@@ -1,7 +1,7 @@
 from handoff.hands import run, RunResult
 from handoff.contract import Result, ToolSpec
 from pathlib import Path
-from handoff.helper_func import timeout_clamp
+from handoff.helper_func import timeout_clamp, blocked_message
 from handoff.ui.dialogs import confirm
 
 def to_result(run_result: RunResult) -> Result:
@@ -27,7 +27,7 @@ def make_agent_browser(exe_path: str, cdp_port: int | None = None) -> ToolSpec:
         RUNS_JS = {"eval", "batch", "--fn"}
         if any(item in RUNS_JS for item in args):
             js_args = [item for item in args if item in RUNS_JS]
-            if not confirm(
+            if (answer := confirm(
                 "agent-browser",
                 {},
                 "agent-browser can execute JavaScript with this command. "
@@ -35,21 +35,21 @@ def make_agent_browser(exe_path: str, cdp_port: int | None = None) -> ToolSpec:
                 f"JavaScript options: {', '.join(js_args)}\n"
                 f"Arguments: {' '.join(args)}\n\n"
                 "Allow JavaScript execution?",
-            ):
+            )) is not True:
                 return Result(
                     ok=False,
-                    error="Tool `agent-browser` JavaScript execution was blocked by the user.",
+                    error=blocked_message("agent-browser", answer)
                 )
 
         if "chat" in args:
-            if not confirm(
+            if (answer := confirm(
                 "agent-browser",
                 {},
                 "`chat` hands the instruction to another AI, which then controls the browser.\n"
                 f"Arguments: {' '.join(args)}\n\n"
                 "Allow it?",
-            ):
-                return Result(ok=False, error="Tool `agent-browser` chat was blocked by the user.")
+            )) is not True:
+                return Result(ok=False, error=blocked_message("agent-browser", answer))
 
         if cdp_port is not None:
             args = ["--cdp", str(cdp_port)] + args

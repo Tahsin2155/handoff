@@ -20,4 +20,9 @@ def timeout_clamp(timeout: float) -> float:
     elif timeout <= 5.0:
         timeout = 5.0
     return timeout
-    
+
+def blocked_message(what: str, answer) -> str:
+    message = f"Tool `{what}` was blocked by the user."
+    if isinstance(answer, str):
+        message += f" User said: {answer}"
+    return message

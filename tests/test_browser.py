@@ -167,3 +167,12 @@ def test_chat_needs_a_yes(calls, asked, exe):
 
     assert not result.ok
     assert asked and calls == []
+
+
+@pytest.mark.parametrize("args", [["eval", "1+1"], ["chat", "hi"]], ids=["javascript", "chat"])
+def test_typed_text_is_not_a_yes(calls, monkeypatch, exe, args):
+    monkeypatch.setattr(browser, "confirm", lambda *a, **k: "do not do that")
+
+    result = make_agent_browser(exe).run(args=args)
+
+    assert not result.ok and calls == []

@@ -1,7 +1,7 @@
 from handoff.helper_func import shorten_repr
 import time
 
-def confirm(name: str, args: dict, preview: str | None = None) -> bool:
+def confirm(name: str, args: dict, preview: str | None = None) -> bool | str:
     if preview is not None:
         print(preview)
     else:
@@ -9,6 +9,12 @@ def confirm(name: str, args: dict, preview: str | None = None) -> bool:
         args_str = '\n'.join(f'{k}: {shorten_repr(v)}' for k, v in args.items())
         print(f"Arguments: {args_str}")
     
-    answer = input("Do you want to proceed? [yes(y)/no]: ").strip().lower()
+    answer = input("Do you want to proceed? [yes(y)/no(n)/text...] (default: no): ").strip()
     time.sleep(1)
-    return answer in ["yes", "y"]
+
+    if answer.lower() in ("yes", "y"):
+        return True
+    elif answer.lower() in ("no", "n", ""):
+        return False
+    else:
+        return answer

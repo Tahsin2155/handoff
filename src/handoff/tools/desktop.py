@@ -4,7 +4,7 @@ from pathlib import Path
 import json
 
 from handoff.contract import ToolSpec
-from handoff.helper_func import timeout_clamp
+from handoff.helper_func import blocked_message, timeout_clamp
 from handoff.ui.dialogs import confirm
 
 
@@ -46,8 +46,8 @@ def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
     def run_agent_desktop(args: list[str], timeout: int = 30) -> Result:
 
         if "--force" in args:
-            if not confirm("agent-desktop", {}, "The `--force` flag is being used in 'agent-desktop'. This may lead to unintended consequences. Are you sure you want to proceed?"):
-                return Result(ok=False, error=f"Tool `agent-desktop` execution blocked by user.")
+            if (answer := confirm("agent-desktop", {}, "The `--force` flag is being used in 'agent-desktop'. This may lead to unintended consequences. Are you sure you want to proceed?")) is not True:
+                return Result(ok=False, error=blocked_message("agent-desktop", answer))
 
         result = run(str(exe), *args, timeout=timeout_clamp(timeout))
 

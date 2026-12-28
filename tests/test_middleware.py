@@ -44,3 +44,14 @@ def test_raising_preview_blocks_the_tool_without_asking():
     assert not result.ok and "no preview" in result.error
     assert asked == []
     assert ran == []
+
+
+@pytest.mark.parametrize("answer, passed_on", [("use read_file instead", True), (False, False)])
+def test_the_users_words_reach_the_model(answer, passed_on):
+    ran = []
+
+    result = execute(make_tool(ran, True), {}, confirm=lambda n, a, note: answer)
+
+    assert not result.ok and ran == []
+    assert ("User said: use read_file instead" in result.error) is passed_on
+    assert ("User said" in result.error) is passed_on

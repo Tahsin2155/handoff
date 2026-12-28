@@ -1,5 +1,5 @@
 from handoff.contract import ToolSpec, Result
-from handoff.helper_func import shorten_repr, truncate
+from handoff.helper_func import blocked_message, shorten_repr, truncate
 from time import perf_counter
 import logging
 
@@ -24,7 +24,8 @@ def execute(spec: ToolSpec, args: dict, confirm=None) -> Result:
                 return Result(ok=False, error=f"Tool {spec.name} confirmation failed: {e}")
             if answer is not True:
                 logger.info(f"BLOCKED: {spec.name} args={shown}")
-                return Result(ok=False, error=f"Tool {spec.name} execution blocked by user.")
+
+                return Result(ok=False, error=blocked_message(spec.name, answer))
 
         start_time = perf_counter()
         try:
