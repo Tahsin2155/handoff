@@ -11,5 +11,6 @@ changes**.diff
 /memory
 /bin
 .pytest_cache/
-
+config.json
+config.default.json
 scripts/probe_out/

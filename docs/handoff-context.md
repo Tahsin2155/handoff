@@ -103,7 +103,14 @@ Test runs:
 - Linux sandbox (Claude, 2026-12-28, `8eaed35`): 195 passed, 3 skipped.
 - Windows (me): 198 passed.
 
-Empty files (planned): `config.py`, `core/context.py`.
+Config (2026-12-29):
+
+- `config.py`: `DEFAULTS` and `load(path=Path("."))`. It rewrites `config.default.json` every run, creates `config.json` as `{}` if missing, never edits it after that, and returns `{**DEFAULTS, **settings}`. Bad JSON, a non-object or an unknown key raises `ValueError` naming the file. Tested in `tests/test_config.py`.
+- `scripts/interaction_echo.py` calls `load()` once and passes the dict into `main`, `build_registry` and `build_system_prompt`.
+- Desktop, browser and shell factories take `default_timeout`, clamped to 5 to 60 s. `screenshot` now gets the desktop exe path, but still runs on the 5 s default of `hands.run`.
+- Test runs: Windows (me) 203 passed, before the bad-input tests. Linux sandbox (Claude) 202 passed, 3 skipped. No live Gemini run seen since the config change.
+
+Empty files (planned): `core/context.py`.
 
 Memory runs (my machine, output pasted to Claude):
 
@@ -150,7 +157,7 @@ Memory runs (my machine, output pasted to Claude):
 
 - Gemini client tests: `tests/test_gemini_client.py` tests the translation functions with fakes and with real `Interaction` objects built from `tests/fixtures/*.json` through `Interaction.model_validate` (a private SDK path, `google.genai._gaos.types.interactions`, so those golden tests skip if the path moves). `tests/test_gemini_generate.py` uses a `FakeSDK` that records the keyword arguments of `create()`.
 - `ToolSpec.parameters` is validated when the spec is created, because Gemini needs the JSON-schema object shape and a bad dict would only fail at the first live call. Rules: a dict, `type == "object"`, `properties` is a dict, every property is a dict with a `type`, `required` (optional) is a list of strings that name existing properties, and the error names the tool. I raised the problem; Claude proposed the rules; I wrote `validate_tool_params`. Unchecked against the live API: a tool with no arguments (`{"type": "object", "properties": {}}`).
-- Orchestrator limit (changed on 2026-12-22, my idea): partial, not all-or-nothing. Count per `run()`; `max_tool_calls` is a constructor parameter (default 20; move it to `config.py` later). Calls within the budget run; each one past it gets a failed `Result` with `"tool call limit reached"`. All results go back in one turn, because every `ToolCall` must be answered. A batch can end up half done, which is accepted since the model sees which calls ran.
+- Orchestrator limit (changed on 2026-12-22, my idea): partial, not all-or-nothing. Count per `run()`; `max_tool_calls` is a constructor parameter (default 20; it now comes from `config.json`). Calls within the budget run; each one past it gets a failed `Result` with `"tool call limit reached"`. All results go back in one turn, because every `ToolCall` must be answered. A batch can end up half done, which is accepted since the model sees which calls ran.
 - `run()` returns `Result`. Normal finish: `ok=True, output=<final text>`. Limit hit: `ok=False, output=<the model's text>, error="tool call limit reached"`.
 - Orchestrator loop exits (fixed 2026-12-24): a reply with no text and no tool calls returns `ok=False, error="model returned empty reply"`. After a refusal the model gets one reply; if it asks for tools again the run stops with `"tool call limit reached"`.
 - After a forced stop or a timeout, function calls can be left unanswered. The docs agent says a plain text message is then accepted but found no guarantee; I saw it work in v1. No code for it.
@@ -219,16 +226,15 @@ From the docs agent, which read the SDK 3.12.0 package source; no live calls.
 
 ## Where we are: next task
 
-**Next: `config.py`**, the first step of the entry point, in a new session. I start by listing the hardcoded values in `scripts/interaction_echo.py`; Claude reviews the list. Left for v2.0.0:
+**`config.py` is done and pushed (`f12e14f`). Next: `core/context.py`**, in a new chat. It builds the system prompt: move `BASE_PROMPT`, `MEMORY_RULES` and `build_system_prompt()` out of `scripts/interaction_echo.py`. History stays with Gemini, tool descriptions stay with the tools. Later: where `workspace/`, `memory/`, `bin/`, the log and the config files live. Left for v2.0.0:
 
 1. **The entry point and v2.0.0.** CLI only, Windows only. Today `python -m handoff` only prints a line and the real run is `scripts/interaction_echo.py`, which is not the intended workflow.
 
 For v2.0.0, taken from the empty files and follow-ups (not yet agreed in detail):
 
 - `__main__.py`: build the client, registry and prompt, set up logging, run the chat loop.
-- `config.py`: model, timeouts, tool-call limit, paths, CDP port, API key.
 - `core/context.py`: system prompt, memory rules, date, memory snapshot.
-- Decide where `workspace/`, `memory/`, `bin/` and `handoff.log` live. They are relative to the current folder today.
+- Decide where `workspace/`, `memory/`, `bin/`, `handoff.log` and the config files live. They are relative to the current folder today.
 - Remove the development `print`s in the orchestrator and Gemini client, or turn them into logs. The reply and the confirm prompt stay on screen.
 - Set the version in `pyproject.toml` (now `0.1.0`), and update the README setup steps.
 
@@ -287,6 +293,11 @@ Rules now in the base prompt: stop and report when something needed is unavailab
 
 ## Small follow-ups (not urgent)
 
+Config:
+
+- Values are not type-checked.
+- Tool output limits are still inside the tools (on purpose for now).
+
 Memory:
 
 - A non-UTF-8 `.md` file makes `build_index` raise, so startup fails. Add `errors="replace"` in `read_description`.
@@ -303,13 +314,11 @@ Screenshot:
 - The model's `args` go straight to `agent-desktop screenshot`, so it can probably choose a file path (not checked).
 - PNG is assumed.
 - The `--help` line is gone from the description. `args` is still passed through.
-- The default exe path is inside the tool; move it to config.
 
 Browser:
 
 - A block inside `browser.py` or `desktop.py` (JavaScript, `chat`, `--force`) is logged as `FAILURE`, not `BLOCKED`, because middleware only sees a failed `Result`.
 - Blocklist not audited. Without asking: `cookies`, `storage`, `auth`, `clipboard`, `upload`, `download`, `screenshot`, `pdf`, `plugin add`, and launch flags such as `--executable-path`. File paths are not confined to the workspace.
-- Move `cdp_port` and the exe path into `config.py`.
 - The confirm message asks twice (mine ends "Allow JavaScript execution?", then `confirm` asks again).
 - `--filter` on a top heading returns the whole page (194,441 characters seen).
 - With nothing answering properly on port 9222, `open` failed with a CDP error (403 seen in benchmark logs). Cause not checked.
@@ -355,9 +364,8 @@ Older:
 - The three timeout tests in `test_hands.py` skip when `taskkill` is missing, so they only run on Windows. Claude verified their logic in a Linux sandbox using a fake `taskkill`, not the real one.
 
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
-- Put the tool-call limit, the model name and the working folder in `config.py`.
 - `tree_dir`: truncate long output (e.g. keep 200 lines, add `(truncated)`).
-- `scripts/interaction_echo.py`: the name says echo but it no longer has an echo tool; its settings (model, timeout, paths, port) belong in `config.py`.
+- `scripts/interaction_echo.py`: the name says echo but it no longer has an echo tool.
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped

@@ -34,7 +34,9 @@ def to_result(run_result: RunResult) -> Result:
 
         return Result(ok=ok, output=output, error=error)
 
-def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
+def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe", default_timeout: float = 30.0) -> ToolSpec:
+
+    default_timeout = int(timeout_clamp(default_timeout))
 
     exe = Path(exe_path).resolve()
 
@@ -43,7 +45,7 @@ def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
     if not exe.is_file():
         raise ValueError(f"Path {exe} is not a file")
 
-    def run_agent_desktop(args: list[str], timeout: int = 30) -> Result:
+    def run_agent_desktop(args: list[str], timeout: int = default_timeout) -> Result:
 
         if "--force" in args:
             if (answer := confirm("agent-desktop", {}, f"The `--force` flag is being used in 'agent-desktop'. This may lead to unintended consequences. args: {' '.join(args)}")) is not True:
@@ -79,8 +81,8 @@ def make_agent_desktop(exe_path: str = "./bin/agent-desktop-1.4.1.exe"):
                 },
                 "timeout": {
                     "type": "integer",
-                    "description": "Timeout in seconds for the agent-desktop command. Default is 30 seconds.",
-                    "default": 30
+                    "description": f"Timeout in seconds for the agent-desktop command. Defaults to {default_timeout} seconds. Minimum is 5 seconds, maximum is 60 seconds.",
+                    "default": default_timeout
                 }
             },
             "required": ["args"]

@@ -24,14 +24,7 @@ from handoff.tools.screenshot import make_screenshot_tool
 from handoff.tools.shell import make_run_command
 from handoff.ui.dialogs import confirm
 
-MODEL = "gemini-3.5-flash-lite"
-API_TIMEOUT_MS = 30_000
-WORKSPACE = "workspace"
-MEMORY_DIR = "memory"
-DESKTOP_EXE = "./bin/agent-desktop-1.4.1.exe"
-BROWSER_EXE = "./bin/agent-browser-0.45.0.exe"
-CDP_PORT = 9222
-
+from handoff.config import load
 BASE_PROMPT = """You are a helpful assistant that can call tools.
 Report the result of tool calls to the user. Base answers only on what the tools returned. If you read only part, say so.
 
@@ -66,29 +59,33 @@ description: one line saying what the file is about
 ---"""
 
 
-def build_registry() -> ToolRegistry:
+def build_registry(config: dict) -> ToolRegistry:
     registry = ToolRegistry(confirm=confirm)
     for tool in (
-        make_tree_dir(work_dir=WORKSPACE),
-        make_read_file(work_dir=WORKSPACE),
-        make_write_file(work_dir=WORKSPACE),
-        make_run_command(binary="powershell", work_dir=WORKSPACE),
-        make_agent_desktop(exe_path=DESKTOP_EXE),
-        make_agent_browser(exe_path=BROWSER_EXE, cdp_port=CDP_PORT),
-        make_screenshot_tool(),
-        make_read_memory_tool(MEMORY_DIR),
-        make_write_memory_tool(MEMORY_DIR),
-        make_update_memory_tool(MEMORY_DIR),
-        make_append_memory_tool(MEMORY_DIR),
+        # File tools
+        make_tree_dir(work_dir=config["workspace"]),
+        make_read_file(work_dir=config["workspace"]),
+        make_write_file(work_dir=config["workspace"]),
+        # Shell tool
+        make_run_command(binary="powershell", work_dir=config["workspace"], default_timeout=config["default_tool_timeout_s"]),
+        # Handoff tools
+        make_agent_desktop(exe_path=config["desktop_exe"], default_timeout=config["default_tool_timeout_s"]),
+        make_agent_browser(exe_path=config["browser_exe"], cdp_port=config["cdp_port"], default_timeout=config["default_tool_timeout_s"]),
+        make_screenshot_tool(agent_desktop_exe_path=config["desktop_exe"]),
+        # Memory tools
+        make_read_memory_tool(config["memory_dir"]),
+        make_write_memory_tool(config["memory_dir"]),
+        make_update_memory_tool(config["memory_dir"]),
+        make_append_memory_tool(config["memory_dir"]),
     ):
         registry.register(tool)
     return registry
 
 
-def build_system_prompt() -> str:
+def build_system_prompt(config: dict) -> str:
     started = datetime.now().astimezone().strftime("%A, %d %B %Y, %H:%M (UTC%z)")
     clock = f"This chat started on {started}."
-    return "\n\n".join([BASE_PROMPT, clock, MEMORY_RULES, build_memory_prompt(MEMORY_DIR)])
+    return "\n\n".join([BASE_PROMPT, clock, MEMORY_RULES, build_memory_prompt(config["memory_dir"])])
 
 
 def chat(orchestrator: Orchestrator) -> None:
@@ -109,28 +106,31 @@ def chat(orchestrator: Orchestrator) -> None:
         print("\n")
 
 
-def main() -> None:
-    for folder in (WORKSPACE, MEMORY_DIR):
+def main(config: dict) -> None:
+    for folder in (config["workspace"], config["memory_dir"]):
         Path(folder).mkdir(exist_ok=True)
 
-    registry = build_registry()
-    client = genai.Client(http_options=types.HttpOptions(timeout=API_TIMEOUT_MS))
+    registry = build_registry(config)
+    client = genai.Client(http_options=types.HttpOptions(timeout=config["api_timeout_ms"]))
     model = GeminiClient(
         client,
-        model=MODEL,
-        system_instruction=build_system_prompt(),
+        model=config["model"],
+        system_instruction=build_system_prompt(config),
         tools=registry.list_tools(),
     )
-    chat(Orchestrator(model, registry))
+    chat(Orchestrator(model, registry, config["max_tool_calls"]))
 
 
 if __name__ == "__main__":
+
+    config = load()
+
     logging.basicConfig(
-        filename="handoff.log",
+        filename=config["log_file"],
         encoding="utf-8",
         level=logging.WARNING,
         format="%(asctime)s %(levelname)-7s %(name)s | %(message)s",
         datefmt="%H:%M:%S",
     )
-    logging.getLogger("handoff").setLevel(logging.INFO)
-    main()
+    logging.getLogger("handoff").setLevel(config["log_level"])
+    main(config)

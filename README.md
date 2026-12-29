@@ -2,7 +2,7 @@
 
 Handoff v2 is a modular agent harness for Windows: it gives an AI model a working environment (shell, files, a browser, the desktop) and runs the loop of *ask the model, run its tool calls, feed the results back*.
 
-**Status: early, working towards v2.0.0 (the first release is command line only, Windows only).** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching, a confirm gate, timing and logs), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`), a first PowerShell tool (still early), a first desktop tool (run live, barely unit tested), a first browser tool, a first screenshot tool, a first memory system (all three tested and run live) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Context, config and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
+**Status: early, working towards v2.0.0 (the first release is command line only, Windows only).** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching, a confirm gate, timing and logs), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`), a first PowerShell tool (still early), a first desktop tool (run live, barely unit tested), a first browser tool, a first screenshot tool, a first memory system (all three tested and run live) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Settings load from `config.json`. Context and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
 
 Handoff v1 (a Gemini computer-use agent) lives on the `main` branch. v2 is a rebuild on the `handoffv2` branch, not a patch of v1.
 
@@ -57,7 +57,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | File | Status | What it does / will do |
 |---|---|---|
 | `src/handoff/__main__.py` | stub | Entry point for `python -m handoff`. Today it only prints "Handoff is ready." Later: load config, build the model client, tool registry and context, and start the orchestrator. |
-| `src/handoff/config.py` | planned | Settings in one place: API key (from `.env`), working directory, paths to the agent binaries, timeouts and output-size limits. |
+| `src/handoff/config.py` | **done** | `DEFAULTS` plus `load(path)`: writes `config.default.json`, creates an empty `config.json` if missing, and returns the defaults with your changes on top. See "Configuration". |
 | `src/handoff/contract.py` | **done** | The shared types: `ToolSpec` (name, description, parameter schema, function to run, risky flag, optional `preview`) and `Result` (`ok`, `output`, `error`). A malformed parameter schema raises `ValueError` when the spec is created. |
 | `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout, cwd)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
 | `src/handoff/core/orchestrator.py` | **done** | The agent loop: send the user's text, run the requested tool calls, feed results back, repeat until the model answers in text. At most `max_tool_calls` (default 20) per `run()`; extra calls are refused, and the run stops if the model keeps asking. An empty reply ends the run with an error. Still prints development logs. |
@@ -76,6 +76,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `tests/test_memory.py` | **done** | The index, path confinement, version checks, replace, append and the tools through the registry. `build_memory_prompt` has no test yet. |
 | `src/handoff/ui/dialogs.py` | **done** | `confirm()`: a terminal prompt for risky actions that returns yes, no, or the text you typed. It waits 1 s after the answer, for every tool. |
 | `src/handoff/helper_func.py` | **done** | Shortens long values for display, truncates long tool output (head and tail, 8,000 characters by default), clamps timeouts and words the "blocked by the user" message. |
+| `tests/test_config.py` | **done** | File creation, merging, your file left untouched, and bad files. |
 | `tests/test_hands.py` | **done** | Tests for `hands.run`: success, non-zero exit, missing binary, invalid and valid UTF-8, timeout, and killing a grandchild process on timeout. |
 | `tests/test_registry.py` | **done** | Registry tests: calling and listing tools, duplicate and unknown names, plus the middleware cases (missing arguments, a tool that raises). |
 | `tests/test_orchestrator.py` | **done** | A plain reply, one tool call then text, and the tool-call limit, all with `FakeModel`. |
@@ -89,7 +90,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `scratch.py` | experiment | Throwaway experiments. |
 | `tests/test_files.py` | **done** | `read_file`, `tree_dir` and `write_file` (including its preview), with paths that try to leave the working folder. |
 | `tests/conftest.py` | **done** | Shared echo tool and registry fixture. |
-| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file, shell, desktop, browser, screenshot and memory tools (browser on CDP port 9222). Holds the memory rules in its system prompt, adds the start date and time, and writes `handoff.log`. Calls the Interactions API. `exit` or `cls` quits. |
+| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file, shell, desktop, browser, screenshot and memory tools (settings from `config.json`). Holds the memory rules in its system prompt, adds the start date and time, and writes `handoff.log`. Calls the Interactions API. `exit` or `cls` quits. |
 | `tests/test_contract.py` | **done** | Parameter schema validation in `ToolSpec`. |
 | `tests/test_gemini_client.py` | **done** | The translation functions, with fakes and with captured real responses from `tests/fixtures/`. |
 | `tests/test_gemini_generate.py` | **done** | `GeminiClient.generate` against a faked SDK. |
@@ -99,7 +100,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `scripts/probe_interactions.py` | done | Manual probe of the live API. Needs `GEMINI_API_KEY`. |
 | `tests/test_model_base.py` | **done** | Two fresh `ModelReply` objects must not share one `tool_calls` list. |
 | `tests/test_fake_model.py` | **done** | `FakeModel` returns replies in order and records turns, raises when the script is exhausted, and does not change the list it was given. |
-| `pyproject.toml` | done | Package metadata. One runtime dependency, `google-genai==3.12.0` (`python-dotenv` comes with config). `pip install -e ".[dev]"` adds pytest. |
+| `pyproject.toml` | done | Package metadata. One runtime dependency, `google-genai==3.12.0`. `pip install -e ".[dev]"` adds pytest. |
 | `AI_INVOLVEMENT.md` | done | Who wrote what, human or AI. |
 
 ## Setup
@@ -137,7 +138,26 @@ Remove-Item ab.tgz, package -Recurse
 
 With `skill-data` in `bin/`, the `.exe` uses it (confirmed on Windows)
 
-The browser tool connects to a running Chromium-based browser (Edge or Chrome) on CDP port 9222. Start the browser with `--remote-debugging-port=9222`, preferably with its own `--user-data-dir`, before using it.
+The browser tool connects to a running Chromium-based browser (Edge or Chrome) on CDP port 9222 (`cdp_port`). Start the browser with `--remote-debugging-port=9222`, preferably with its own `--user-data-dir`, before using it.
+
+## Configuration
+
+Both files are created in the folder you run from, and both are git-ignored.
+
+| File | Written by | Use |
+|---|---|---|
+| `config.default.json` | the program, on every start | read it to see every setting and its default |
+| `config.json` | you (starts as `{}`) | only your changes |
+
+To change a setting, copy its line into `config.json`:
+
+```json
+{
+    "cdp_port": 9333
+}
+```
+
+`"cdp_port": null` runs the browser tool without `--cdp`. A file that is not a JSON object, or has an unknown key, stops the start with an error. Values are not type-checked. The API key is not a setting: it stays in `GEMINI_API_KEY`.
 
 ## Tests
 

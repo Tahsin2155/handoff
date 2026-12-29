@@ -213,6 +213,18 @@ Later the same day, at his request:
 
 These docs updates are mine. My last run: Linux sandbox, 195 passed, 3 skipped, on `10a3517` plus all the benchmark changes.
 
+### Config (2026-12-29)
+
+First-hand for this chat.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `config.py` | Tahsin | Loading a JSON file, creating it when missing and never committing it was his design. I proposed merging over defaults, the separate `config.default.json` and an empty `config.json`, after he pointed out the weak spots in earlier options. The error checks follow my snippets. |
+| `interaction_echo.py` wiring, `default_timeout` in the three tools | Tahsin | I explained passing settings in and suggested the clamp. I found that `screenshot` was not getting the exe path; he fixed it. |
+| `tests/test_config.py` | Claude, small edits by Tahsin | All test cases are mine. |
+
+My last run: Linux sandbox, 202 passed, 3 skipped. This docs update (README, notes, this file) is mine.
+
 ## What I ran, and where
 
 **In the Gemini-client chat:** my checks happened in a Linux sandbox only. I applied Tahsin's diffs there and ran `pytest` (the last full run was 71 passed, 3 skipped on `04f2f8f`; the skips are the `taskkill` tests). I also ran the real SDK 3.12.0 against a local stub server, to see the exact request it sends. I never called the Gemini API myself, because my sandbox cannot reach it. The probe runs and the live echo run were Tahsin's, on his machine; I only know what he pasted. His report of 74 tests passing on Windows is also his, not mine.

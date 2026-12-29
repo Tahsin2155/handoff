@@ -93,7 +93,7 @@ class GeminiClient:
             previous_interaction_id=self.previous_interaction_id,
             input=build_input(turn)
         )
-        print(f"Response received in {time.perf_counter() - start_time:.6f} seconds")
+        print(f"Response received in {time.perf_counter() - start_time:.6f} seconds\n")
         self.previous_interaction_id = interaction.id
         # print(f"Interaction ID: {self.previous_interaction_id}") # just for some testing purposes
         return parse_reply(interaction)

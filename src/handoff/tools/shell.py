@@ -10,7 +10,7 @@ def runresult_to_result(result: RunResult) -> Result:
         error=result.error
         )
 
-def make_run_command(binary: str, work_dir: str = "workspace") -> ToolSpec:
+def make_run_command(binary: str, work_dir: str = "workspace", default_timeout: float = 30.0) -> ToolSpec:
     """
     Create a ToolSpec for running shell commands in the specified binary.
     Supported binaries: "powershell"
@@ -23,6 +23,8 @@ def make_run_command(binary: str, work_dir: str = "workspace") -> ToolSpec:
         A ToolSpec object for running shell commands.
     """
 
+    default_timeout = int(timeout_clamp(default_timeout))
+    
     if binary not in ["powershell"]:
         raise ValueError(f"Unsupported shell: {binary}")
 
@@ -30,11 +32,11 @@ def make_run_command(binary: str, work_dir: str = "workspace") -> ToolSpec:
 
     def _preview(args) -> str:
         command = args.get("command", "")
-        timeout = args.get("timeout", 30.0)
+        timeout = args.get("timeout", default_timeout)
         timeout = timeout_clamp(timeout)
         return f"Run command in {binary} (starting directory: {cwd}):\n{command}\nTimeout: {timeout} seconds"
 
-    def run_command(command: str, timeout: float = 30.0) -> Result:
+    def run_command(command: str, timeout: float = default_timeout) -> Result:
         timeout = timeout_clamp(timeout)
 
         run_result = RunResult(exit_code=None, stdout="", stderr="", error=f"Unsupported shell: {binary}")
@@ -60,7 +62,7 @@ def make_run_command(binary: str, work_dir: str = "workspace") -> ToolSpec:
                 },
                 "timeout": {
                     "type": "integer",
-                    "description": "The timeout for the command in seconds (default: 30.0, min: 5.0, max: 60.0)"
+                    "description": f"The timeout for the command in seconds (default: {default_timeout}, min: 5.0, max: 60.0)"
                 }
             },
             "required": ["command"]

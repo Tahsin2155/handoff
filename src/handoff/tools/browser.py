@@ -16,13 +16,16 @@ def to_result(run_result: RunResult) -> Result:
     return Result(ok=False, output="", error=run_result.error)
 
 
-def make_agent_browser(exe_path: str, cdp_port: int | None = None) -> ToolSpec:
+def make_agent_browser(exe_path: str, cdp_port: int | None = None, default_timeout: float = 30.0) -> ToolSpec:
+
+    default_timeout = int(timeout_clamp(default_timeout))
+
     binary = Path(exe_path).resolve()
 
     if not binary.is_file():
         raise FileNotFoundError(f"Executable not found at path: {exe_path}")
 
-    def agent_browser(args: list[str], timeout: int = 30) -> Result:
+    def agent_browser(args: list[str], timeout: float = default_timeout) -> Result:
 
         RUNS_JS = {"eval", "batch", "--fn"}
         if any(item in RUNS_JS for item in args):
@@ -78,8 +81,8 @@ def make_agent_browser(exe_path: str, cdp_port: int | None = None) -> ToolSpec:
                 },
                 "timeout": {
                     "type": "integer",
-                    "description": "Timeout in seconds for the command execution",
-                    "default": 30,
+                    "description": f"Timeout in seconds for the command execution. Defaults to {default_timeout} seconds. Minimum is 5 seconds, maximum is 60 seconds.",
+                    "default": default_timeout,
                 }
             },
             "required": ["args"],
