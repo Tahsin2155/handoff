@@ -4,6 +4,22 @@ from pathlib import Path
 from handoff.helper_func import timeout_clamp, blocked_message
 from handoff.ui.dialogs import confirm
 
+NOT_LISTENING = (
+    "Nothing is listening on the debugging port: the browser isn't running with remote debugging. "
+    "Don't try another way. Ask the user to turn it on, then retry once."
+)
+NOT_ALLOWED = (
+    "Likely the user didn't click Allow in time. "
+    "Don't try another way. Ask the user to click Allow, then retry once."
+)
+
+
+def cdp_hint(stderr: str) -> str:
+    # Refused connections read "Connection refused" (Linux) or "os error 10061" (Windows).
+    refused = "Connection refused" in stderr or "os error 10061" in stderr
+    return NOT_LISTENING if refused else NOT_ALLOWED
+
+
 def to_result(run_result: RunResult) -> Result:
     if run_result.error is None:
         ok = run_result.exit_code == 0
@@ -59,11 +75,15 @@ def make_agent_browser(exe_path: str, cdp_port: int | None = None, default_timeo
 
         run_result = run(str(binary), *args, timeout=timeout_clamp(timeout))
 
+        if ("CDP connection failed" in run_result.stderr) and (cdp_port is not None):
+            run_result.stderr = cdp_hint(run_result.stderr) + "\n" + run_result.stderr
+
         result = to_result(run_result)
 
         if not ((("--help" in args) or ("-h" in args)) or ("skills" in args)):
             if (lent := len(result.output)) > 15000:
                 result.output = (f"Output too long: {lent} characters (> 15000); consider using valid options to get a smaller output or use `--help` to see available options.\n`snapshot -i` (interactive only), `-c` (compact), `-d <n>` (depth), `-s <selector>` (one part of the page), `read --outline`, `read --filter \"<heading>\"")
+        
 
         return result
 

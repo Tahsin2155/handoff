@@ -176,3 +176,22 @@ def test_typed_text_is_not_a_yes(calls, monkeypatch, exe, args):
     result = make_agent_browser(exe).run(args=args)
 
     assert not result.ok and calls == []
+
+
+@pytest.mark.parametrize("stderr, hint", [
+    ("CDP connection failed: Connection refused (os error 111)", browser.NOT_LISTENING),
+    ("CDP connection failed: actively refused it. (os error 10061)", browser.NOT_LISTENING),
+    ("CDP connection failed: HTTP error: 403 Forbidden", browser.NOT_ALLOWED),
+])
+def test_cdp_failure_gets_a_hint(monkeypatch, exe, stderr, hint):
+    monkeypatch.setattr(browser, "run", lambda *a, **k: RunResult(1, None, "", stderr))
+
+    result = make_agent_browser(exe, cdp_port=9222).run(args=["snapshot"])
+
+    assert result.error == hint + "\n" + stderr
+
+
+def test_no_cdp_hint_when_cdp_is_off(monkeypatch, exe):
+    monkeypatch.setattr(browser, "run", lambda *a, **k: RunResult(1, None, "", "CDP connection failed"))
+
+    assert make_agent_browser(exe).run(args=["snapshot"]).error == "CDP connection failed"
