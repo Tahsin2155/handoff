@@ -1,3 +1,4 @@
+from handoff.ui.console import thinking
 from handoff.contract import Result
 import json
 from handoff.contract import ToolSpec
@@ -5,7 +6,6 @@ from handoff.model.base import ModelReply, ToolCall, TurnInput
 from google import genai
 from google.genai._gaos.types.interactions.interaction import Interaction
 
-import time
 
 def result_to_text(result: Result) -> str:
     payload : dict  = {}
@@ -84,16 +84,14 @@ class GeminiClient:
         self.previous_interaction_id = None
 
     def generate(self, turn : TurnInput) -> ModelReply:
-        print("waiting for response...")
-        start_time = time.perf_counter()
-        interaction: Interaction = self.client.interactions.create(
-            model=self.model,
-            system_instruction=self.system_instruction,
-            tools=self.tools,
-            previous_interaction_id=self.previous_interaction_id,
-            input=build_input(turn)
-        )
-        print(f"Response received in {time.perf_counter() - start_time:.6f} seconds\n")
+        with thinking():
+            interaction: Interaction = self.client.interactions.create(
+                model=self.model,
+                system_instruction=self.system_instruction,
+                tools=self.tools,
+                previous_interaction_id=self.previous_interaction_id,
+                input=build_input(turn)
+            )
         self.previous_interaction_id = interaction.id
         # print(f"Interaction ID: {self.previous_interaction_id}") # just for some testing purposes
         return parse_reply(interaction)

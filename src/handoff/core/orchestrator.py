@@ -1,19 +1,7 @@
 from handoff.tools.registry import ToolRegistry
 from handoff.model.base import ToolResponse, TurnInput, ModelClient
 from handoff.contract import Result
-from handoff.helper_func import shorten_repr
-
-def _log_tool_call(call, resp: Result):
-    details = [
-        f"\n--- Tool: {call.name} - {call.call_id} ---",
-        f"Arguments: {shorten_repr(call.args)}",
-        f"Status: {'OK' if resp.ok else 'FAILED'}",
-    ]
-    if resp.output:
-        details.extend(["Output:", shorten_repr(resp.output, n=100)])
-    if resp.error:
-        details.append(f"Error: {resp.error}")
-    print("\n".join(details))
+from handoff.ui.console import show_reply, show_tool_call
 
 class Orchestrator:
     def __init__(self, model: ModelClient, registry: ToolRegistry, max_tool_calls=20):
@@ -43,10 +31,10 @@ class Orchestrator:
                         tool_responses.append(resp:=ToolResponse(call.call_id, call.name, self.registry.call(call))) # remove `resp:=` later, just for development phase
                         remaining_calls -= 1
 
-                    _log_tool_call(call, resp.result) # remove `_log_tool_call` later, just for development phase
+                    show_tool_call(call.name, call.args, resp.result)
 
             if reply.text:
-                print(f"\n--- Assistant ---\n{reply.text}\n")
+                show_reply(reply.text)
 
             if reply.text and (not reply.tool_calls):
                 if limit_hit:

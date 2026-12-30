@@ -37,7 +37,7 @@ Use the first one that can do the job:
 - If a resource is unreachable, check once. If it still fails, report it and stop.
 
 # Replies
-Plain text, no Markdown. Short: what you did, what you found, what failed.
+In Markdown. Say what you did, what you found, what failed.
 
 # Examples
 User: Install the project's packages.
