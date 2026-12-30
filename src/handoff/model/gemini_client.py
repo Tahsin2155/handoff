@@ -76,12 +76,12 @@ def build_tools(spec : list[ToolSpec]) -> list[dict]:
     return tool_specs
 
 class GeminiClient:
-    def __init__(self, client : genai.Client, model: str, system_instruction: str, tools: list[ToolSpec]):
+    def __init__(self, client : genai.Client, model: str, system_instruction: str, tools: list[ToolSpec], previous_interaction_id: str | None = None):
         self.client = client
         self.model = model
         self.system_instruction = system_instruction
         self.tools = build_tools(tools)
-        self.previous_interaction_id = None
+        self.previous_interaction_id = previous_interaction_id
 
     def generate(self, turn : TurnInput) -> ModelReply:
         with thinking():

@@ -21,6 +21,7 @@ from handoff.tools.memory import make_read_memory_tool, make_update_memory_tool,
 
 from handoff.tools.screenshot import make_screenshot_tool
 from handoff.tools.shell import make_run_command
+import argparse
 
 
 def build_registry(config: dict) -> ToolRegistry:
@@ -45,7 +46,7 @@ def build_registry(config: dict) -> ToolRegistry:
         registry.register(tool)
     return registry
 
-def main(config: dict) -> None:
+def main(config: dict, previous_interaction_id: str | None = None) -> None:
     for folder in (config["workspace"], config["memory_dir"]):
         Path(folder).mkdir(exist_ok=True)
 
@@ -56,10 +57,14 @@ def main(config: dict) -> None:
         model=config["model"],
         system_instruction=build_system_prompt(config["memory_dir"], config["cdp_port"], datetime.now()),
         tools=registry.list_tools(),
+        previous_interaction_id=previous_interaction_id
     )
-    chat(Orchestrator(model, registry, config["max_tool_calls"]))
+    chat(Orchestrator(model, registry, config["max_tool_calls"]), model)
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--id", dest="previous_interaction_id")
+    args = parser.parse_args()
     config = load()
     logging.basicConfig(
         filename=config["log_file"],
@@ -69,4 +74,4 @@ if __name__ == "__main__":
         datefmt="%H:%M:%S",
     )
     logging.getLogger("handoff").setLevel(config["log_level"])
-    main(config)
+    main(config, args.previous_interaction_id)

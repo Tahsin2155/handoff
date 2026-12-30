@@ -1,11 +1,13 @@
 from handoff.core.orchestrator import Orchestrator
+from handoff.model.gemini_client import GeminiClient
 from handoff.ui.console import console, show_error
 
 
-def chat(orchestrator: Orchestrator) -> None:
+def chat(orchestrator: Orchestrator, model: GeminiClient) -> None:
     while True:
         user_input = input("User: ")
         if user_input.lower() in ("exit", "cls"):
+            print("Interaction ID:", model.previous_interaction_id)
             break
         if not user_input.strip():
             continue
