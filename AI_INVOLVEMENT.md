@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-29). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-30). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -30,7 +30,7 @@ I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teach
 | `pyproject.toml` dev extra, `.pytest_cache/` in `.gitignore` | Claude | Two small additions so the tests can run. |
 | Architecture and module layout | Planned with Claude, decided by Tahsin | Discussed in earlier chats. The name `hands.py` is Tahsin's. |
 | Empty skeleton files, packaging setup | Tahsin | How much AI help went into this was not recorded. |
-| All other source files (`orchestrator.py`, `context.py`, tools, ...) | not written yet | |
+| All other source files (`orchestrator.py`, `context.py`, tools, ...) | not written yet (at `bbc465d`) | |
 
 In short, as of `bbc465d`: **all 123 lines of source code were typed by Tahsin**, but I shaped the design of `model/base.py`, `model/fake_model.py` and `middleware.py`. Of the 212 lines of tests, **97 were typed by Tahsin and 115 by me**. The README, the notes file and this file are mine.
 
@@ -224,6 +224,25 @@ First-hand for this chat.
 | `tests/test_config.py` | Claude, small edits by Tahsin | All test cases are mine. |
 
 My last run: Linux sandbox, 202 passed, 3 skipped. This docs update (README, notes, this file) is mine.
+
+### Context, entry point and `rich` UI (2026-12-30)
+
+First-hand for this chat, except where noted. Code is as of commit `98df0ac`.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| Prompt text and `build_system_prompt` moved to `core/context.py` | Tahsin | I explained the move and suggested passing the time in. |
+| `environment_info` | Tahsin, with lines from me | The list of facts came from both of us; his failures from real runs chose them. I gave the PowerShell version command. |
+| CDP error check in `browser.py` | Tahsin, then me | He added the first hint from my wording. I wrote `cdp_hint` with two messages. |
+| Block order and the browser lines in `context.py` | Claude, edited by Tahsin | He asked me to. The "Default to Chrome" wording is his. |
+| `BASE_PROMPT` rewrite and later rules | Claude, small edits by Tahsin | I drafted it using Google's prompting guide, which he shared. |
+| `agent_desktop` description wording | Claude | |
+| `__main__.py`, `ui/chat.py` | Tahsin | A move of the script, following my steps. |
+| `ui/console.py` | `show_reply` started by Tahsin, the rest Claude | He asked me to do the `rich` work. I also wired it into the orchestrator, Gemini client, dialogs and chat. |
+| `--id`, Enter asks again | Tahsin | From his commit; I did not see it being written. |
+| `tests/test_context.py`, `test_console.py`, new browser and dialog tests | Claude | All tests. |
+
+These docs updates are mine. My last run: Linux sandbox, 218 passed, 3 skipped, on `98df0ac` with the dialog test updated. The live Gemini runs were his.
 
 ## What I ran, and where
 

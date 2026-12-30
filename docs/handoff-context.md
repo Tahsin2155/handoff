@@ -1,6 +1,6 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-29. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-30. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
@@ -40,9 +40,9 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 - `tools/middleware.py`: wraps every tool call. Error catching, the confirm gate, timing and logs. Output limits live inside each tool, not here.
 - Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too. The desktop tool is **not** risky (see decisions) [assuming for now].
 
-## Repo state (2026-12-28)
+## Repo state (2026-12-30)
 
-Checked against commit `8eaed35`.
+Checked against commit `98df0ac`.
 
 Written and tested:
 
@@ -55,15 +55,19 @@ Written and tested:
 - `tools/shell.py`: `make_run_command(binary, work_dir="workspace")`, only `"powershell"`. Risky, with a preview. Default timeout 30 s. `stdout` and `stderr` are truncated separately.
 - `tools/desktop.py` (new): `make_agent_desktop(exe_path="./bin/agent-desktop-1.4.1.exe")`, one tool `agent-desktop` taking `args` and `timeout` (default 30 s). `to_result` turns the JSON envelope into a `Result` and keeps `retry` and `delivery`. Asks before `--force`. It also asks before `--headed`, and both prompts show the command. Output over 15,000 characters is replaced with a note (except for `skills`); `ok` is left as it was, so a finished action does not look failed. Only one test, for the `--force` prompt (`tests/test_desktop.py`).
 - `tools/browser.py` (new): `make_agent_browser(exe_path, cdp_port=None)`, one tool `agent_browser` taking `args` and `timeout` (default 30 s, clamped 5 to 60). Plain-text output; `to_result` uses the exit code. `--cdp <port>` goes first. Asks before `eval`, `batch`, `--fn` and `chat`. Output over 15,000 characters is replaced with a note (except `skills`, `--help`, `-h`). Tested in `tests/test_browser.py`.
-- `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool | str`, a terminal prompt. `y`/`yes` gives `True`; `n`/`no`/Enter gives `False`; any other text is returned as typed, blocks the tool and reaches the model as `User said: ...`.
-- `core/orchestrator.py`: the loop. Still prints tool calls and replies (development logging).
+- `ui/dialogs.py`: `confirm(name, args, preview=None) -> bool | str`. `y`/`yes` gives `True`; `n`/`no` gives `False`; a bare Enter asks again; any other text is returned as typed, blocks the tool and reaches the model as `User said: ...`.
+- `core/orchestrator.py`: the loop. Shows tool calls and replies through `ui/console.py`.
+- `core/context.py`: `build_system_prompt(memory_dir, cdp_port, now)` joins the base rules, the chat start time, the environment block, the memory rules and the memory snapshot. `environment_info(cdp_port)` detects the OS, PowerShell version and whether `python`, `git`, `node`, `npm` are installed, and explains the browser mode. Tested in `tests/test_context.py`.
+- `__main__.py`: the real entry point (`python -m handoff`). Loads config, sets up logging, creates the folders, builds registry, model and orchestrator, runs the chat. `--id <interaction id>` continues an earlier chat; `exit` or `cls` prints the id.
+- `ui/console.py`: all drawing, with `rich` (spinner and seconds, tool panels, Markdown replies, confirm panel, errors). Untrusted text goes through `Text` or `Markdown`. Tested in `tests/test_console.py`.
+- `ui/chat.py`: the input loop.
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
-- `tools/memory.py` (new): `.md` files under a memory root. `make_read_memory_tool`, `make_write_memory_tool`, `make_update_memory_tool`, `make_append_memory_tool` (tools `read_memory`, `write_memory`, `update_memory`, `append_memory`), none risky. `build_memory_prompt(root)` gives `profile.md` and `preferences.md` in full with their versions, then an index (path: description). The version is a SHA-256 of the file bytes. Tested in `tests/test_memory.py`, except `build_memory_prompt`.
-- `scripts/interaction_echo.py`: the only way to run the agent today. Refactored by Claude (`build_registry`, `build_system_prompt`, `chat`, `main`). Live chat with the file, shell, desktop, browser, screenshot and memory tools (model `gemini-3.5-flash-lite`, browser on CDP port 9222). Creates `workspace/` and `memory/`. The system prompt has the base rules, the chat start date and time, the memory rules and the memory snapshot, with no desktop or browser guide. The base rules now include six behaviour rules (see "Benchmark"). Logs go to `handoff.log` (git-ignored): root at `WARNING`, `handoff` at `INFO`.
+- `tools/memory.py` (new): `.md` files under a memory root. `make_read_memory_tool`, `make_write_memory_tool`, `make_update_memory_tool`, `make_append_memory_tool` (tools `read_memory`, `write_memory`, `update_memory`, `append_memory`), none risky. `build_memory_prompt(root)` gives `profile.md` and `preferences.md` in full with their versions, then an index (path: description). The version is a SHA-256 of the file bytes. Tested in `tests/test_memory.py`; `build_memory_prompt` only through `tests/test_context.py`.
+- `scripts/interaction_echo.py`: the old way to run the agent. Now a stale copy of `__main__.py`, with its own chat loop and no `--id`. Delete it.
 - `tools/screenshot.py` (new): `make_screenshot_tool()`, one risky tool `screenshot` (`agent-desktop screenshot`). `ok=True` only when `output` is a base64 image. `build_input` sends that as `image/png`. Tested in `tests/test_screenshot.py`.
 - `scripts/probe_image.py`: live check of an image in a `function_result`.
 - `scripts/probe_browser.py`: manual `agent-browser` check through `hands.run`.
-- `scratch.py`: tracked; holds a `logging` toy that got committed with the logging work.
+- `scratch.py`: tracked; holds a `rich` experiment.
 - `scripts/probe_interactions.py` and `tests/fixtures/`.
 
 Desktop runs (my machine, output pasted to Claude, task "Type hello into Notepad"):
@@ -102,6 +106,8 @@ Test runs:
 
 - Linux sandbox (Claude, 2026-12-28, `8eaed35`): 195 passed, 3 skipped.
 - Windows (me): 198 passed.
+- Linux sandbox (Claude, 2026-12-30, `98df0ac`): `tests/test_dialogs.py` hung, because its Enter case expected `False` and `confirm` now asks again. With the test updated: 218 passed, 3 skipped.
+- No Windows run of the current code reported.
 
 Config (2026-12-29):
 
@@ -110,7 +116,14 @@ Config (2026-12-29):
 - Desktop, browser and shell factories take `default_timeout`, clamped to 5 to 60 s. `screenshot` now gets the desktop exe path, but still runs on the 5 s default of `hands.run`.
 - Test runs: Windows (me) 203 passed, before the bad-input tests. Linux sandbox (Claude) 202 passed, 3 skipped. No live Gemini run seen since the config change.
 
-Empty files (planned): `core/context.py`.
+Live runs on the new prompt and UI (2026-12-30, my machine, output pasted to Claude):
+
+- Benchmark 1: pass, 3 calls. Benchmark 2: pass, 3 calls (I confirmed the files).
+- Benchmark 3: 3 calls, code written. The log cuts off the page text, so it still needs checking against the page.
+- Benchmark 4: not passed. It stopped and asked when saving was refused, with no workaround (11 calls over two turns). `ctrl+s` needs Notepad in front. Clicking Notepad's File menu by hand worked headless; the rest of the save route is untried.
+- Benchmark 5 and the three known failures (no npm, no Chrome, missed Allow) not run on the new prompt.
+- Obsidian chat: it said a note had opened when only the command had succeeded; it gave a made-up reason for a Clanker rule after the rules page returned 404; `open <url>` sent as one argument failed once; it sent a PowerShell comment as a command. One model reply took 105.9 s.
+- A confirm prompt got blocked without me answering (likely a buffered Enter). Fixed: Enter now asks again.
 
 Memory runs (my machine, output pasted to Claude):
 
@@ -139,7 +152,7 @@ Memory runs (my machine, output pasted to Claude):
    6. [x] memory (first version)
    7. [x] `tools/middleware.py` (confirm gate, timing, logs; truncation moved into the tools)
 9. [x] 5-task benchmark (closed 2026-12-29 without full runs, see "Benchmark")
-10. [ ] real entry point, finalize, release v2.0.0 (CLI only, Windows only)
+10. [ ] real entry point (done), finalize, release v2.0.0 (CLI only, Windows only)
 
 ## Decisions so far, and why
 
@@ -215,6 +228,16 @@ Memory runs (my machine, output pasted to Claude):
 - Confirm prompt redirect (my idea): anything that is not yes or no blocks the tool and is passed to the model. Every `confirm` caller must test `is not True`, because a non-empty string is truthy and `if not confirm(...)` would run the tool.
 - `cls` quits the chat script (my habit); `quit` no longer does.
 
+Decisions from 2026-12-30:
+
+- The package owns the prompt (`core/context.py`), so `__main__.py` never imports from `scripts/`.
+- The current time is passed into `build_system_prompt`, so tests can fix it.
+- A fact goes into the prompt only if it changes what the model does. Per-machine facts are detected at startup, not typed by hand.
+- Which browser to use stays in my preferences, not the system prompt; how to pass it can be in the prompt.
+- CDP failures get their hint in the tool's error, where the model sees it at the right moment.
+- Only `ui/` draws on the screen.
+- Prompt tuning is enough for now.
+
 ## Sampling settings (`gemini-3.5-flash-lite`)
 
 From the docs agent, which read the SDK 3.12.0 package source; no live calls.
@@ -226,17 +249,13 @@ From the docs agent, which read the SDK 3.12.0 package source; no live calls.
 
 ## Where we are: next task
 
-**`config.py` is done and pushed (`f12e14f`). Next: `core/context.py`**, in a new chat. It builds the system prompt: move `BASE_PROMPT`, `MEMORY_RULES` and `build_system_prompt()` out of `scripts/interaction_echo.py`. History stays with Gemini, tool descriptions stay with the tools. Later: where `workspace/`, `memory/`, `bin/`, the log and the config files live. Left for v2.0.0:
+**`core/context.py`, `__main__.py` and the `rich` UI are done and pushed (`98df0ac`).** Left before v2.0.0:
 
-1. **The entry point and v2.0.0.** CLI only, Windows only. Today `python -m handoff` only prints a line and the real run is `scripts/interaction_echo.py`, which is not the intended workflow.
-
-For v2.0.0, taken from the empty files and follow-ups (not yet agreed in detail):
-
-- `__main__.py`: build the client, registry and prompt, set up logging, run the chat loop.
-- `core/context.py`: system prompt, memory rules, date, memory snapshot.
-- Decide where `workspace/`, `memory/`, `bin/`, `handoff.log` and the config files live. They are relative to the current folder today.
-- Remove the development `print`s in the orchestrator and Gemini client, or turn them into logs. The reply and the confirm prompt stay on screen.
-- Set the version in `pyproject.toml` (now `0.1.0`), and update the README setup steps.
+1. Run `pytest` on Windows.
+2. Delete `scripts/interaction_echo.py`.
+3. Decide where `workspace/`, `memory/`, `bin/`, `handoff.log` and the config files live. They are relative to the current folder today.
+4. Set the version in `pyproject.toml` (now `0.1.0`).
+5. Finish the benchmark runs (3, 4, 5) and the three known failures.
 
 ## After v2.0.0
 
@@ -289,7 +308,7 @@ Still needs a clean run. The model behaves differently from run to run, so judge
 
 Extra check, outside the 5: the model saved my name in one chat and knew it in another.
 
-Rules now in the base prompt: stop and report when something needed is unavailable; never stop a process it did not start, and no servers unless asked; open, control and close apps only with `agent_desktop`, not PowerShell (the tool order line says `agent_desktop for native apps`); a tool order (file tools, powershell, browser, desktop, screenshot); check an unreachable resource once; after a blocked call, don't get the same result another way. Lines telling it to load the desktop and browser guides were tried and taken out.
+Rules in the base prompt at that time (since rewritten, see `core/context.py`): stop and report when something needed is unavailable; never stop a process it did not start, and no servers unless asked; open, control and close apps only with `agent_desktop`, not PowerShell (the tool order line says `agent_desktop for native apps`); a tool order (file tools, powershell, browser, desktop, screenshot); check an unreachable resource once; after a blocked call, don't get the same result another way. Lines telling it to load the desktop and browser guides were tried and taken out.
 
 ## Small follow-ups (not urgent)
 
@@ -301,9 +320,8 @@ Config:
 Memory:
 
 - A non-UTF-8 `.md` file makes `build_index` raise, so startup fails. Add `errors="replace"` in `read_description`.
-- Test `build_memory_prompt`.
+- Test `build_memory_prompt` directly.
 - The prompt is a snapshot from startup: files created during a chat are not in its index until restart.
-- The memory rules live in `interaction_echo.py`; move them to `core/context.py`.
 - `update_memory` could be `update_memory_memory`, so it is clearly a memory tool.
 - A missing file in `append_memory` or `read_memory` is an error; only `write_memory` creates.
 
@@ -331,20 +349,27 @@ Desktop:
 - Empty output with exit code 0 is reported as `ok=True`. `[1]`, `{}` or an error without `disposition` raises (middleware catches it).
 - A timeout does not say the action may have run. Add "check before retrying".
 - Add to the description or prompt: pass `--app` to `snapshot`, and snapshot again before reporting success.
-- Give `interaction_echo.py` the desktop guide and `platform` guide in its system prompt.
 
 Shell:
 
-- In the real entry point: create the working folder first, as `interaction_echo.py` now does (a missing one is reported as "binary not found" on Linux; Windows not checked), and always pass `work_dir`.
 - Control characters such as `\r` in a command could overwrite part of the preview on screen. Show them visibly.
 - The fallback `RunResult` in `run_command` is unreachable; drop it with the `if`.
 - Not checked: exit codes on Windows PowerShell 5.1 when a command uses `2>&1`.
 
 Confirm gate and file tools:
 
-- Remove the development logging (`_log_tool_call`, `resp:=`, request timing) or move it to `logging`.
+- Remove the `resp:=` left in `Orchestrator.run`.
 - The tool descriptions do not say which tools ask the user first, so the model guesses.
 - `middleware.py`: the inner `try/finally` only exists to set `end_time` for the outer `except`; a flat shape would read easier. `elif not result.ok` can be `else`.
+
+UI and prompt:
+
+- `ui/chat.py` imports `GeminiClient` only to print the interaction id, so the UI depends on one model.
+- The id is not printed on Ctrl+C. `--id` has no test.
+- The browser line says "Default to Chrome", then preferences. Preferences should come first.
+- The prompt says "workspace"; the file tool descriptions say "working directory".
+- Add a rule: check the result on screen before saying something opened.
+- `agent_desktop` syntax in its description (`type @<id>:e1 "text"`, no `--ref`, no `--activate`): proposed, not applied.
 
 Older:
 
@@ -353,8 +378,7 @@ Older:
 - `tests/test_fake_model.py`: fix the typo `test_roder_recording`; in `test_exhausted_script` put the first `generate` call outside the `pytest.raises` block; no test checks that the turn of the failing call is still recorded in `turns`.
 - `tests/test_model_base.py`: remove the unused `import pytest`; assert the intent as `reply2.tool_calls == []`.
 - `tests/test_registry.py`: check for trailing whitespace.
-- `scratch.py` is tracked and holds a `logging` toy; restore it to empty.
-- Remove the `print`s in `Orchestrator.run` and `GeminiClient.generate`.
+- `scratch.py` is tracked and holds a `rich` experiment; restore it to empty.
 - `gemini_client.py`: `build_input` ends with a redundant `if turn.tool_responses:` (only tool responses can reach it, and the function can fall off the end); two lines have trailing whitespace (14 and 52); `build_tools(spec: ...)` takes a list, so rename the parameter to `specs`; `from google import genai` is only for a type hint, so importing the module needs the SDK installed.
 - `contract.py`: the loop variable `property` in `validate_tool_params` shadows a built-in (use `prop`), and the final bare `return` is redundant.
 - Decide what `GeminiClient.generate` does when an interaction is not `completed` or `requires_action` (never seen yet).
@@ -365,12 +389,12 @@ Older:
 
 - `model/gemini_client.py` keeps the setup (system prompt, tools, model name) in its constructor and the interaction id inside the client.
 - `tree_dir`: truncate long output (e.g. keep 200 lines, add `(truncated)`).
-- `scripts/interaction_echo.py`: the name says echo but it no longer has an echo tool.
 - `FakeModel.generate` should get the `TurnInput`/`ModelReply` hints that `GeminiClient.generate` has, so a type checker (mypy, not installed yet) can confirm both match `ModelClient`.
 
 ## Where we stopped
 
-Build order item 8 is done. Last commits: `6720c2e` (timing and logs), `8eaed35` (confirm-prompt redirect).
+Entry point and UI are in. Last commits: `764817e` (context, CDP hints), `9948af5` (rich UI, chat), `98df0ac` (`--id`, Enter asks again).
+
 
 Earlier: `ad541c5` (memory), `87a65f6` (screenshot), `163ae2b` (browser), `bf28592`/`c28f7a9` (desktop), `6accd70` (truncate), `0018ded` (shell), `2fc7543` (loop exits, read cap, timeout), `8c15ade` (confirm gate), `c8c3aa8` (`write_file`), `ed4a4aa` (preview), `0ea71e8` (confirm-gate follow-ups).
 

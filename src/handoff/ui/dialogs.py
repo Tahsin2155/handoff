@@ -6,7 +6,7 @@ def confirm(name: str, args: dict, preview: str | None = None) -> bool | str:
 
     while True:
         
-        answer = input("Do you want to proceed? [yes(y)/no(n)/text...] (default: no): ").strip()
+        answer = input("Do you want to proceed? [yes(y)/no(n)/text...] : ").strip()
         time.sleep(1)
 
         if answer.lower() == "":

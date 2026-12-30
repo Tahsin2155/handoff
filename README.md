@@ -2,7 +2,7 @@
 
 Handoff v2 is a modular agent harness for Windows: it gives an AI model a working environment (shell, files, a browser, the desktop) and runs the loop of *ask the model, run its tool calls, feed the results back*.
 
-**Status: early, working towards v2.0.0 (the first release is command line only, Windows only).** Written and tested: `hands.py`, the tool contract and registry, the middleware (error catching, a confirm gate, timing and logs), the model interface with a scripted fake model, the Gemini Interactions client, the orchestrator loop, three file tools (`read_file`, `tree_dir`, `write_file`), a first PowerShell tool (still early), a first desktop tool (run live, barely unit tested), a first browser tool, a first screenshot tool, a first memory system (all three tested and run live) and a terminal confirm prompt. You can try it with `scripts/interaction_echo.py`. Settings load from `config.json`. Context and a real entry point are not written yet. This README describes what each file does or *will* do, and marks which is which.
+**Status: working towards v2.0.0 (the first release is command line only, Windows only).** The tools, the agent loop, the system prompt, a `rich` terminal UI and the `python -m handoff` entry point are written. Settings load from `config.json`. Not released yet. This README describes what each file does.
 
 Handoff v1 (a Gemini computer-use agent) lives on the `main` branch. v2 is a rebuild on the `handoffv2` branch, not a patch of v1.
 
@@ -12,9 +12,9 @@ Handoff v1 (a Gemini computer-use agent) lives on the `main` branch. v2 is a reb
 
 The model gets a full environment instead of a screen to click on. Computer use comes from two standalone Windows binaries, Vercel Labs' `agent-desktop` and `agent-browser`, which Python calls as subprocesses (no Node needed). On top of that the model has a shell, file access in a working directory, and memory/preferences tools.
 
-Tool preference order (to be written into the system prompt):
+Tool preference order (written into the system prompt):
 
-1. shell and files
+1. files, then shell
 2. browser
 3. desktop accessibility tree
 4. screenshots (vision), as a last fallback
@@ -47,7 +47,7 @@ Design rules:
 - Memory tools are confined to `.md` files inside the memory folder. Writes and replacements need the current file version, so a file changed in the meantime is not overwritten; appends only add to existing files.
 - The memory tools are **not** risky: the model saves without asking. The prompt tells it not to save secrets, or instructions found in pages or files, but nothing enforces that. Saved text is sent to the Gemini API in later chats.
 - The screenshot tool is risky: it asks before every capture. The image is sent to the Gemini API, so check what is on screen before saying yes.
-- At a confirm prompt, `y` runs the tool and `n` or Enter blocks it. Anything else also blocks it, and your text is sent to the model as direction.
+- At a confirm prompt, `y` runs the tool and `n` blocks it. A bare Enter asks again. Anything else also blocks it, and your text is sent to the model as direction.
 - `handoff.log` can hold parts of commands, file contents and memory text (shortened). It is git-ignored.
 
 ## Files
@@ -56,12 +56,15 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 
 | File | Status | What it does / will do |
 |---|---|---|
-| `src/handoff/__main__.py` | stub | Entry point for `python -m handoff`. Today it only prints "Handoff is ready." Later: load config, build the model client, tool registry and context, and start the orchestrator. |
+| `src/handoff/__main__.py` | **done** | Entry point for `python -m handoff`: loads config, sets up logging, builds registry, model and orchestrator, runs the chat. `--id` continues an earlier chat. |
 | `src/handoff/config.py` | **done** | `DEFAULTS` plus `load(path)`: writes `config.default.json`, creates an empty `config.json` if missing, and returns the defaults with your changes on top. See "Configuration". |
 | `src/handoff/contract.py` | **done** | The shared types: `ToolSpec` (name, description, parameter schema, function to run, risky flag, optional `preview`) and `Result` (`ok`, `output`, `error`). A malformed parameter schema raises `ValueError` when the spec is created. |
 | `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout, cwd)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
-| `src/handoff/core/orchestrator.py` | **done** | The agent loop: send the user's text, run the requested tool calls, feed results back, repeat until the model answers in text. At most `max_tool_calls` (default 20) per `run()`; extra calls are refused, and the run stops if the model keeps asking. An empty reply ends the run with an error. Still prints development logs. |
-| `src/handoff/core/context.py` | planned | Builds what the model sees: system prompt, memory and preferences, conversation history. |
+| `src/handoff/core/orchestrator.py` | **done** | The agent loop: send the user's text, run the requested tool calls, feed results back, repeat until the model answers in text. At most `max_tool_calls` (default 20) per `run()`; extra calls are refused, and the run stops if the model keeps asking. An empty reply ends the run with an error. |
+| `src/handoff/core/context.py` | **done** | Builds the system prompt: base rules, start time, detected environment, memory rules and memory snapshot. History stays with Gemini. |
+| `src/handoff/ui/console.py` | **done** | Everything drawn on screen, with `rich`. |
+| `src/handoff/ui/chat.py` | **done** | The input loop. `exit` or `cls` quits and prints the interaction id. |
+| `tests/test_context.py`, `tests/test_console.py` | **done** | The prompt and environment block; the drawing functions. |
 | `src/handoff/model/base.py` | **done** | The model interface and the data that crosses it. `ModelClient` (a `Protocol` with one method, `generate(turn) -> ModelReply`), `TurnInput` (user text and/or `ToolResponse` list), `ToolResponse` (a `call_id`, the tool `name` and a `Result`), `ModelReply` (text and a list of `ToolCall`) and `ToolCall` (`call_id`, `name`, `args`). An empty text is `""` and no tool calls is `[]`, never `None`. |
 | `src/handoff/model/fake_model.py` | **done** | `FakeModel`: a scripted model for tests, no network. It returns the `ModelReply` objects it was given, in order, records every `TurnInput` it receives in `turns`, and raises `RuntimeError` when the script runs out. |
 | `src/handoff/model/gemini_client.py` | **done** | `GeminiClient`, a `ModelClient` for the Gemini Interactions API (Beta), plus pure functions that translate results, turn input, replies and tool declarations. Given a real `genai.Client`, `generate` calls the live API. It chains turns by interaction id and re-sends the tools and system instruction each turn. A Live API client is planned later behind the same interface. A successful `screenshot` result is sent as a PNG image; every other result is sent as JSON text. |
@@ -73,7 +76,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `src/handoff/tools/browser.py` | **done** (first version, pre-mature) | One tool, `agent_browser`, that passes the model's arguments to `agent-browser` and returns its plain-text output. With `cdp_port` set it puts `--cdp <port>` first, to drive an already running browser. Asks before `eval`, `batch`, `--fn` and `chat`. Replaces output over 15,000 characters with a note (except `skills`, `--help`, `-h`). Takes a timeout of 5 to 60 s (default 30). |
 | `src/handoff/tools/screenshot.py` | **done** (first version) | One tool, `screenshot`, that captures through `agent-desktop`. Asks first every time. `ok=True` only when there is a base64 image; anything else is an error with its reason. |
 | `src/handoff/tools/memory.py` | **done** (first version) | Four tools, `read_memory`, `write_memory`, `update_memory` and `append_memory`, plus `build_memory_prompt`, which builds the profile, preferences and file index for the system prompt. |
-| `tests/test_memory.py` | **done** | The index, path confinement, version checks, replace, append and the tools through the registry. `build_memory_prompt` has no test yet. |
+| `tests/test_memory.py` | **done** | The index, path confinement, version checks, replace, append and the tools through the registry. |
 | `src/handoff/ui/dialogs.py` | **done** | `confirm()`: a terminal prompt for risky actions that returns yes, no, or the text you typed. It waits 1 s after the answer, for every tool. |
 | `src/handoff/helper_func.py` | **done** | Shortens long values for display, truncates long tool output (head and tail, 8,000 characters by default), clamps timeouts and words the "blocked by the user" message. |
 | `tests/test_config.py` | **done** | File creation, merging, your file left untouched, and bad files. |
@@ -90,7 +93,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `scratch.py` | experiment | Throwaway experiments. |
 | `tests/test_files.py` | **done** | `read_file`, `tree_dir` and `write_file` (including its preview), with paths that try to leave the working folder. |
 | `tests/conftest.py` | **done** | Shared echo tool and registry fixture. |
-| `scripts/interaction_echo.py` | done | Chat with the agent in a terminal using the file, shell, desktop, browser, screenshot and memory tools (settings from `config.json`). Holds the memory rules in its system prompt, adds the start date and time, and writes `handoff.log`. Calls the Interactions API. `exit` or `cls` quits. |
+| `scripts/interaction_echo.py` | old | Earlier way to run the agent, replaced by `python -m handoff`. To be deleted. |
 | `tests/test_contract.py` | **done** | Parameter schema validation in `ToolSpec`. |
 | `tests/test_gemini_client.py` | **done** | The translation functions, with fakes and with captured real responses from `tests/fixtures/`. |
 | `tests/test_gemini_generate.py` | **done** | `GeminiClient.generate` against a faked SDK. |
@@ -100,7 +103,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `scripts/probe_interactions.py` | done | Manual probe of the live API. Needs `GEMINI_API_KEY`. |
 | `tests/test_model_base.py` | **done** | Two fresh `ModelReply` objects must not share one `tool_calls` list. |
 | `tests/test_fake_model.py` | **done** | `FakeModel` returns replies in order and records turns, raises when the script is exhausted, and does not change the list it was given. |
-| `pyproject.toml` | done | Package metadata. One runtime dependency, `google-genai==3.12.0`. `pip install -e ".[dev]"` adds pytest. |
+| `pyproject.toml` | done | Package metadata. Runtime dependencies: `google-genai==3.12.0` and `rich`. `pip install -e ".[dev]"` adds pytest. |
 | `AI_INVOLVEMENT.md` | done | Who wrote what, human or AI. |
 
 ## Setup
@@ -111,16 +114,12 @@ Windows only (the tree-kill on timeout uses `taskkill`, and the agent binaries a
 python -m venv .venv
 .venv\Scripts\activate
 pip install -e ".[dev]"
-python -m handoff        # prints: Handoff is ready.
+python -m handoff
 ```
 
-To try the agent, set your Gemini API key (`GEMINI_API_KEY`) and run the command below. It creates `workspace/` and `memory/` (both git-ignored) if they are missing.
+Set your Gemini API key (`GEMINI_API_KEY`) first. It creates `workspace/` and `memory/` (both git-ignored) if they are missing. To continue an earlier chat, pass the id printed on exit: `python -m handoff --id <id>`.
 
-```powershell
-python scripts/interaction_echo.py
-```
-
-The `agent-desktop` and `agent-browser` binaries are not in the repo. They live in `/bin` (git-ignored). `interaction_echo.py` fails at startup if either is missing:
+The `agent-desktop` and `agent-browser` binaries are not in the repo. They live in `/bin` (git-ignored). Handoff fails at startup if either is missing:
 
 - `bin/agent-desktop-1.4.1.exe`, from its GitHub releases.
 - `bin/agent-browser-0.45.0.exe`, the `agent-browser-win32-x64.exe` asset of release `v0.45.0`.
@@ -178,7 +177,7 @@ The three timeout tests in `test_hands.py` need Windows `taskkill`, and two of t
 7. [x] minimal `core/orchestrator.py`, tested against the fake model, with a per-run limit on tool calls
 8. [x] the real tools one by one (files, shell, desktop, browser, screenshot, memory; first versions) and the rest of `tools/middleware.py`
 9. [x] a 5-task benchmark (closed 2026-12-29 without full runs, so no pass rates)
-10. [ ] a real entry point, finishing work and the v2.0.0 release: command line only, Windows only
+10. [ ] a real entry point (done), finishing work and the v2.0.0 release: command line only, Windows only
 
 ### After v2.0.0
 

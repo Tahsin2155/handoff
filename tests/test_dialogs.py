@@ -2,7 +2,7 @@ import pytest
 from handoff.ui.dialogs import confirm
 
 
-@pytest.mark.parametrize("answer, expected", [("y", True), ("YES", True), (" y ", True), ("", False), ("n", False), ("NO", False),
+@pytest.mark.parametrize("answer, expected", [("y", True), ("YES", True), (" y ", True), ("n", False), ("NO", False),
     ("yep", "yep"), ("Use read_file Instead", "Use read_file Instead")])
 def test_answers_are_yes_no_or_the_users_words(monkeypatch, answer, expected):
     monkeypatch.setattr("builtins.input", lambda prompt="": answer)
@@ -30,3 +30,11 @@ def test_long_values_are_shortened(monkeypatch, capsys):
     assert "START" in shown and "END" in shown
     assert str(len(content)) in shown
     assert len(shown) < 1000
+
+
+def test_bare_enter_asks_again(monkeypatch):
+    answers = iter(["", "  ", "y"])
+    monkeypatch.setattr("builtins.input", lambda prompt="": next(answers))
+
+    assert confirm("write_file", {}) is True
+    assert next(answers, None) is None
