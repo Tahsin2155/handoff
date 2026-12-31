@@ -22,7 +22,9 @@ jobs:
           --include-package=rich._unicode_data
           --assume-yes-for-downloads
           --output-dir=build --output-filename=handoff.exe
-          --noinclude-custom-mode=google.genai.types:bytecode
+          --include-package=google.genai
+          --nofollow-import-to=google.genai.tests
+          --noinclude-custom-mode=google.genai:bytecode
           src/handoff
       - name: Smoke test
         run: build\handoff.exe --help
