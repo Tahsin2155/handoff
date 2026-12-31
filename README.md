@@ -57,7 +57,7 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | File | Status | What it does / will do |
 |---|---|---|
 | `src/handoff/__main__.py` | **done** | Entry point for `python -m handoff`: loads config, sets up logging, builds registry, model and orchestrator, runs the chat. `--id` continues an earlier chat. |
-| `src/handoff/config.py` | **done** | `DEFAULTS` plus `load(path)`: writes `config.default.json`, creates an empty `config.json` if missing, and returns the defaults with your changes on top. See "Configuration". |
+| `src/handoff/config.py` | **done** | `DEFAULTS`, `home_dir()` and `load()`: writes `config.default.json`, creates an empty `config.json` if missing, and returns the defaults with your changes on top, with paths resolved against the home folder. See "Configuration". |
 | `src/handoff/contract.py` | **done** | The shared types: `ToolSpec` (name, description, parameter schema, function to run, risky flag, optional `preview`) and `Result` (`ok`, `output`, `error`). A malformed parameter schema raises `ValueError` when the spec is created. |
 | `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout, cwd)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
 | `src/handoff/core/orchestrator.py` | **done** | The agent loop: send the user's text, run the requested tool calls, feed results back, repeat until the model answers in text. At most `max_tool_calls` (default 20) per `run()`; extra calls are refused, and the run stops if the model keeps asking. An empty reply ends the run with an error. |
@@ -93,7 +93,6 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 | `scratch.py` | experiment | Throwaway experiments. |
 | `tests/test_files.py` | **done** | `read_file`, `tree_dir` and `write_file` (including its preview), with paths that try to leave the working folder. |
 | `tests/conftest.py` | **done** | Shared echo tool and registry fixture. |
-| `scripts/interaction_echo.py` | old | Earlier way to run the agent, replaced by `python -m handoff`. To be deleted. |
 | `tests/test_contract.py` | **done** | Parameter schema validation in `ToolSpec`. |
 | `tests/test_gemini_client.py` | **done** | The translation functions, with fakes and with captured real responses from `tests/fixtures/`. |
 | `tests/test_gemini_generate.py` | **done** | `GeminiClient.generate` against a faked SDK. |
@@ -117,9 +116,9 @@ pip install -e ".[dev]"
 python -m handoff
 ```
 
-Set your Gemini API key (`GEMINI_API_KEY`) first. It creates `workspace/` and `memory/` (both git-ignored) if they are missing. To continue an earlier chat, pass the id printed on exit: `python -m handoff --id <id>`.
+Set your Gemini API key (`GEMINI_API_KEY`) first. It creates `workspace\` and `memory\` in the home folder (see "Configuration") if they are missing. To continue an earlier chat, pass the id printed on exit: `python -m handoff --id <id>`.
 
-The `agent-desktop` and `agent-browser` binaries are not in the repo. They live in `/bin` (git-ignored). Handoff fails at startup if either is missing:
+The `agent-desktop` and `agent-browser` binaries are not in the repo. They live in `bin\` inside the home folder (`%USERPROFILE%\.handoff\bin` by default). Handoff fails at startup if either is missing:
 
 - `bin/agent-desktop-1.4.1.exe`, from its GitHub releases.
 - `bin/agent-browser-0.45.0.exe`, the `agent-browser-win32-x64.exe` asset of release `v0.45.0`.
@@ -127,21 +126,25 @@ The `agent-desktop` and `agent-browser` binaries are not in the repo. They live 
 The browser tool's built-in guides (`skills get core`) are not inside the `.exe`. They come from the npm package of the same version (no Node needed):
 
 ```powershell
-curl.exe -L -o bin/agent-browser-0.45.0.exe https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-win32-x64.exe
+$bin = "$HOME\.handoff\bin"
+New-Item -ItemType Directory -Force $bin
+curl.exe -L -o "$bin\agent-browser-0.45.0.exe" https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-win32-x64.exe
 curl.exe -L -o ab.tgz https://registry.npmjs.org/agent-browser/-/agent-browser-0.45.0.tgz
 tar -xzf ab.tgz package/skill-data
-Move-Item package/skill-data bin/
+Move-Item package/skill-data $bin
 Remove-Item ab.tgz, package -Recurse
-.\bin\agent-browser-0.45.0.exe skills get core
+& "$bin\agent-browser-0.45.0.exe" skills get core
 ```
 
-With `skill-data` in `bin/`, the `.exe` uses it (confirmed on Windows)
+With `skill-data` in `bin\`, the `.exe` uses it (confirmed on Windows)
 
 The browser tool connects to a running Chromium-based browser (Edge or Chrome) on CDP port 9222 (`cdp_port`). Start the browser with `--remote-debugging-port=9222`, preferably with its own `--user-data-dir`, before using it.
 
 ## Configuration
 
-Both files are created in the folder you run from, and both are git-ignored.
+Handoff keeps your files in one home folder: `%USERPROFILE%\.handoff`, or the folder named by the `HANDOFF_HOME` environment variable. It holds both config files, `handoff.log`, `memory\`, `workspace\` and `bin\`.
+
+Relative paths in the config are resolved against the home folder; absolute paths are used as they are. For example, `"workspace": "D:\\projects\\scratch"`. The workspace cannot be the home folder or a folder that contains it.
 
 | File | Written by | Use |
 |---|---|---|
@@ -156,7 +159,7 @@ To change a setting, copy its line into `config.json`:
 }
 ```
 
-`"cdp_port": null` runs the browser tool without `--cdp`. A file that is not a JSON object, or has an unknown key, stops the start with an error. Values are not type-checked. The API key is not a setting: it stays in `GEMINI_API_KEY`.
+`"cdp_port": null` runs the browser tool without `--cdp`. A file that is not a JSON object, or has an unknown key, stops the start with an error. Path settings must be non-empty strings; other values are not type-checked. The API key is not a setting: it stays in `GEMINI_API_KEY`.
 
 ## Tests
 

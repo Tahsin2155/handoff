@@ -48,7 +48,7 @@ def build_registry(config: dict) -> ToolRegistry:
 
 def main(config: dict, previous_interaction_id: str | None = None) -> None:
     for folder in (config["workspace"], config["memory_dir"]):
-        Path(folder).mkdir(exist_ok=True)
+        Path(folder).mkdir(parents=True, exist_ok=True)
 
     registry = build_registry(config)
     client = genai.Client(http_options=types.HttpOptions(timeout=config["api_timeout_ms"]))
