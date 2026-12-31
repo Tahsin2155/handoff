@@ -2,39 +2,60 @@ name: build
 
 on:
   push:
-    branches: [build]          # when: you push to build
+    branches: [build]
+    tags: ['v*']
+
+permissions:
+  contents: write
 
 jobs:
   windows:
-    runs-on: windows-latest    # where: a fresh Windows machine
+    runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4        # get your code
-      - uses: actions/setup-python@v5    # install Python
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+
+      - name: Get version
+        run: |
+          $v = python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])"
+          if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$v") {
+            throw "Tag $env:GITHUB_REF_NAME does not match pyproject version $v"
+          }
+          "EXE=handoff-$v.exe" >> $env:GITHUB_ENV
+          "VERSION=$v" >> $env:GITHUB_ENV
+
       - run: pip install -e ".[dev]"
       - run: pytest
       - run: pip install nuitka
-      - name: Build handoff.exe
+
+      - name: Build exe
         run: >
           python -m nuitka --onefile --python-flag=-m
-          --show-scons
           --include-package=rich._unicode_data
-          --assume-yes-for-downloads
-          --output-dir=build --output-filename=handoff.exe
           --include-package=google.genai
           --nofollow-import-to=google.genai.tests
           --noinclude-custom-mode=google.genai:bytecode
+          --assume-yes-for-downloads
+          --output-dir=build --output-filename=${{ env.EXE }}
           src/handoff
+
       - name: Smoke test
-        run: build\handoff.exe --help
+        run: build\${{ env.EXE }} --help
+
       - uses: actions/upload-artifact@v4
         with:
           name: handoff
-          path: build/handoff.exe
+          path: build/${{ env.EXE }}
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: crash-report
-          path: nuitka-crash-report.xml
+
+      - name: Release
+        if: github.ref_type == 'tag'
+        run: >
+          gh release create $env:GITHUB_REF_NAME build\$env:EXE
+          --title "Handoff $env:VERSION"
+          --notes "Windows only. Set GEMINI_API_KEY, then run the exe. On first run it asks to download agent-desktop and agent-browser."
+          --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
