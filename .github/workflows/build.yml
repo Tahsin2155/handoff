@@ -18,6 +18,7 @@ jobs:
       - name: Build handoff.exe
         run: >
           python -m nuitka --onefile --python-flag=-m
+          --show-scons
           --include-package=rich._unicode_data
           --assume-yes-for-downloads
           --output-dir=build --output-filename=handoff.exe
@@ -29,3 +30,8 @@ jobs:
           name: handoff
           path: build/handoff.exe
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: crash-report
+          path: nuitka-crash-report.xml
