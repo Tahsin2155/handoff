@@ -6,6 +6,7 @@ from handoff.ui.dialogs import confirm
 from handoff.ui.chat import chat
 from handoff.core.context import build_system_prompt
 from handoff.config import load
+from handoff.install import setup
 
 from pathlib import Path
 from datetime import datetime
@@ -63,9 +64,15 @@ def main(config: dict, previous_interaction_id: str | None = None) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
+    parser.add_argument("command", nargs="?", choices=["setup"])
     parser.add_argument("--id", dest="previous_interaction_id")
     args = parser.parse_args()
     config = load()
+    exes = Path(config["desktop_exe"]), Path(config["browser_exe"])
+    if args.command == "setup":
+        raise SystemExit(0 if setup(*exes) else 1)
+    if not all(exe.is_file() for exe in exes) and not setup(*exes):
+        raise SystemExit(1)
     logging.basicConfig(
         filename=config["log_file"],
         encoding="utf-8",
