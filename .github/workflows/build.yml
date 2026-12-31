@@ -1,0 +1,16 @@
+name: build
+
+on:
+  push:
+    branches: [build]          # when: you push to build
+
+jobs:
+  windows:
+    runs-on: windows-latest    # where: a fresh Windows machine
+    steps:
+      - uses: actions/checkout@v4        # get your code
+      - uses: actions/setup-python@v5    # install Python
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: pytest
