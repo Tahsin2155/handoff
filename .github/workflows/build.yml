@@ -14,3 +14,18 @@ jobs:
           python-version: "3.12"
       - run: pip install -e ".[dev]"
       - run: pytest
+      - run: pip install nuitka
+      - name: Build handoff.exe
+        run: >
+          python -m nuitka --onefile --python-flag=-m
+          --include-package=rich._unicode_data
+          --assume-yes-for-downloads
+          --output-dir=build --output-filename=handoff.exe
+          src/handoff
+      - name: Smoke test
+        run: build\handoff.exe --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: handoff
+          path: build/handoff.exe
+          if-no-files-found: error
