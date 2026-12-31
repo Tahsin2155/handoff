@@ -1,3 +1,0 @@
-google-genai
-PyAutoGUI
-python-dotenv

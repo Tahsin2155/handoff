@@ -1,0 +1,42 @@
+{
+  "status": "requires_action",
+  "continuation_ids": [
+    "v1_one"
+  ],
+  "created": "2026-12-20T17:08:18Z",
+  "id": "v1_one",
+  "model": "gemini-3.5-flash-lite",
+  "output_text": "",
+  "service_tier": "standard",
+  "steps": [
+    {
+      "signature": "EqMBCqABAVj-signature-trimmed",
+      "type": "thought"
+    },
+    {
+      "arguments": {
+        "msg": "hello"
+      },
+      "id": "call_2827736498792125355",
+      "name": "echo",
+      "type": "function_call"
+    }
+  ],
+  "updated": "2026-12-20T17:08:18Z",
+  "usage": {
+    "initial_input_tokens": 50,
+    "input_tokens_by_modality": [
+      {
+        "modality": "text",
+        "tokens": 50
+      }
+    ],
+    "total_cached_tokens": 0,
+    "total_input_tokens": 50,
+    "total_output_tokens": 14,
+    "total_thought_tokens": 0,
+    "total_tokens": 64,
+    "total_tool_use_tokens": 0
+  },
+  "object": "interaction"
+}

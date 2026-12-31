@@ -4,5 +4,15 @@ __pycache__/
 *.pyc
 *.pyo
 *.pyd
-chat_**
-changes.diff
+*.egg-info/
+*.log
+changes**.diff
+/workspace
+/memory
+/bin
+.pytest_cache/
+config.json
+config.default.json
+scripts/probe_out/
+
+/docs/handoff-context.md

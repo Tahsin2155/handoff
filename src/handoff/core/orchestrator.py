@@ -1,0 +1,51 @@
+from handoff.tools.registry import ToolRegistry
+from handoff.model.base import ToolResponse, TurnInput, ModelClient
+from handoff.contract import Result
+from handoff.ui.console import show_reply, show_tool_call
+
+class Orchestrator:
+    def __init__(self, model: ModelClient, registry: ToolRegistry, max_tool_calls=20):
+        self.model = model
+        self.registry = registry
+        self.max_tool_calls = max_tool_calls
+
+    def run(self, user_input: str) -> Result:
+        remaining_calls = self.max_tool_calls
+        reply = self.model.generate(TurnInput(text=user_input))
+        limit_hit = False
+
+        while True:
+
+            tool_responses = []
+            if reply.tool_calls:
+
+                if limit_hit:
+                    return Result(ok=False, output=(reply.text if reply.text else "The model exceeded the tool call limit, but still tried to continue make tool calls. \n**Orchestration loop stopped forcefully**"), error="tool call limit reached")
+                
+                for call in reply.tool_calls:
+                    if remaining_calls <= 0:
+                        tool_responses.append(resp:=ToolResponse(call.call_id, call.name, Result(ok=False, error="tool call limit reached"))) # remove `resp:=` later, just for development phase
+                        limit_hit = True
+
+                    else:
+                        tool_responses.append(resp:=ToolResponse(call.call_id, call.name, self.registry.call(call))) # remove `resp:=` later, just for development phase
+                        remaining_calls -= 1
+
+                    show_tool_call(call.name, call.args, resp.result)
+
+            if reply.text:
+                show_reply(reply.text)
+
+            if reply.text and (not reply.tool_calls):
+                if limit_hit:
+                    return Result(ok=False, output=reply.text, error="tool call limit reached")
+                else:
+                    return Result(ok=True, output=reply.text)
+
+            if (not reply.text) and (not reply.tool_calls):
+                return Result(ok=False, error="model returned empty reply")
+            
+            turn = TurnInput(tool_responses=tool_responses)
+            reply = self.model.generate(turn)
+
+
