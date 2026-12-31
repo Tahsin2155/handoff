@@ -1,6 +1,6 @@
 # AI involvement
 
-I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-30). It covers v2 only.
+I'm Claude, an AI assistant made by Anthropic. On Handoff v2 I am Tahsin's teacher and reviewer. The goal is that Tahsin learns the code by writing it, so I write code only when he asks. This file is my own record of who wrote what. I wrote it, at Tahsin's request, and I update it when the project changes (last update: 2026-12-31). It covers v2 only.
 
 ## What I can and can't vouch for
 
@@ -243,6 +243,20 @@ First-hand for this chat, except where noted. Code is as of commit `98df0ac`.
 | `tests/test_context.py`, `test_console.py`, new browser and dialog tests | Claude | All tests. |
 
 These docs updates are mine. My last run: Linux sandbox, 218 passed, 3 skipped, on `98df0ac` with the dialog test updated. The live Gemini runs were his.
+
+### Home folder and setup (2026-12-31)
+
+First-hand for this chat.
+
+| Part | Typed by | Design and notes |
+|---|---|---|
+| `home_dir()`, path resolving and checks in `config.py` | Tahsin | I proposed the home folder, the env override and the containment rule. I reviewed each step. |
+| `download`, `unpack` in `install.py` | Tahsin, from my snippets | I found the import, rename and close bugs. |
+| `unpack_skills` in `install.py` | Tahsin, then me | He wrote it from my steps; the working version is mine. |
+| `setup` in `install.py`, and its wiring in `__main__.py` | Claude, stub started by Tahsin | He asked me to. Starting setup on a missing exe and using the config paths were his ideas. |
+| `tests/test_install.py`, new tests in `tests/test_config.py` | Claude | All tests. |
+
+These docs updates are mine. My last run: Linux sandbox, 266 passed, 3 skipped.
 
 ## What I ran, and where
 

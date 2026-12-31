@@ -1,6 +1,6 @@
 # CONTEXT: Handoff v2 (carried over from a previous chat)
 
-Last updated: 2026-12-30. Paste this whole file into a new chat to continue.
+Last updated: 2026-12-31. Paste this whole file into a new chat to continue.
 
 ## Who / how
 
@@ -40,9 +40,19 @@ model/*             tools/registry -> tools/middleware -> tools/<one file per to
 - `tools/middleware.py`: wraps every tool call. Error catching, the confirm gate, timing and logs. Output limits live inside each tool, not here.
 - Safety: file tools are confined to the working dir. Shell can bypass that, so confirmation is enforced in middleware too. The desktop tool is **not** risky (see decisions) [assuming for now].
 
-## Repo state (2026-12-30)
+## Repo state (2026-12-31)
 
-Checked against commit `98df0ac`.
+Checked against commit `2e4a749`.
+
+Added on 2026-12-31 (these replace older notes below about `load(path)` and `./bin`):
+
+- Home folder: `config.home_dir()` is `HANDOFF_HOME`, else `~/.handoff`. Config files, log, `memory/`, `workspace/` and `bin/` live there. Relative config paths resolve against it; absolute paths are kept.
+- Path settings must be non-empty strings. The workspace cannot be the home folder or contain it.
+- `install.py`: `download`, `unpack`, `unpack_skills`, `setup`. Pinned URLs and SHA-256s. `setup` fetches only what is missing, to the configured paths, after a yes.
+- `python -m handoff setup`, and the same setup on start if an exe is missing.
+- Version is `2.0.0`. `scripts/interaction_echo.py` is deleted.
+- Linux sandbox: 266 passed, 3 skipped. A real `setup` download passed its hash checks there. I reported the Windows result as "all good".
+- Plan: compile with Nuitka through GitHub Actions.
 
 Written and tested:
 
@@ -63,7 +73,6 @@ Written and tested:
 - `ui/chat.py`: the input loop.
 - `model/base.py`, `model/fake_model.py`, `model/gemini_client.py`.
 - `tools/memory.py` (new): `.md` files under a memory root. `make_read_memory_tool`, `make_write_memory_tool`, `make_update_memory_tool`, `make_append_memory_tool` (tools `read_memory`, `write_memory`, `update_memory`, `append_memory`), none risky. `build_memory_prompt(root)` gives `profile.md` and `preferences.md` in full with their versions, then an index (path: description). The version is a SHA-256 of the file bytes. Tested in `tests/test_memory.py`; `build_memory_prompt` only through `tests/test_context.py`.
-- `scripts/interaction_echo.py`: the old way to run the agent. Now a stale copy of `__main__.py`, with its own chat loop and no `--id`. Delete it.
 - `tools/screenshot.py` (new): `make_screenshot_tool()`, one risky tool `screenshot` (`agent-desktop screenshot`). `ok=True` only when `output` is a base64 image. `build_input` sends that as `image/png`. Tested in `tests/test_screenshot.py`.
 - `scripts/probe_image.py`: live check of an image in a `function_result`.
 - `scripts/probe_browser.py`: manual `agent-browser` check through `hands.run`.
@@ -249,13 +258,12 @@ From the docs agent, which read the SDK 3.12.0 package source; no live calls.
 
 ## Where we are: next task
 
-**`core/context.py`, `__main__.py` and the `rich` UI are done and pushed (`98df0ac`).** Left before v2.0.0:
+**The home folder and `setup` are done.** Left before v2.0.0:
 
-1. Run `pytest` on Windows.
-2. Delete `scripts/interaction_echo.py`.
-3. Decide where `workspace/`, `memory/`, `bin/`, `handoff.log` and the config files live. They are relative to the current folder today.
-4. Set the version in `pyproject.toml` (now `0.1.0`).
-5. Finish the benchmark runs (3, 4, 5) and the three known failures.
+1. Nuitka build in GitHub Actions: run `pytest` on Windows, build `handoff.exe`, upload it. Trigger on a `v*` tag was suggested, not decided.
+2. Check the built `.exe` on a fresh `HANDOFF_HOME`: setup, then a chat using both tools.
+3. Check the licenses of the two agent binaries.
+4. Finish the benchmark runs (3, 4, 5) and the three known failures.
 
 ## After v2.0.0
 
@@ -314,7 +322,7 @@ Rules in the base prompt at that time (since rewritten, see `core/context.py`): 
 
 Config:
 
-- Values are not type-checked.
+- Values other than the path settings are not type-checked.
 - Tool output limits are still inside the tools (on purpose for now).
 
 Memory:

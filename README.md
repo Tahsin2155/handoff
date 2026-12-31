@@ -56,9 +56,11 @@ Status: **done** = written and tested, **partial** = some of it is written and t
 
 | File | Status | What it does / will do |
 |---|---|---|
-| `src/handoff/__main__.py` | **done** | Entry point for `python -m handoff`: loads config, sets up logging, builds registry, model and orchestrator, runs the chat. `--id` continues an earlier chat. |
+| `src/handoff/__main__.py` | **done** | Entry point for `python -m handoff`: loads config, runs setup if a binary is missing (or on `setup`), sets up logging, builds registry, model and orchestrator, runs the chat. `--id` continues an earlier chat. |
 | `src/handoff/config.py` | **done** | `DEFAULTS`, `home_dir()` and `load()`: writes `config.default.json`, creates an empty `config.json` if missing, and returns the defaults with your changes on top, with paths resolved against the home folder. See "Configuration". |
 | `src/handoff/contract.py` | **done** | The shared types: `ToolSpec` (name, description, parameter schema, function to run, risky flag, optional `preview`) and `Result` (`ok`, `output`, `error`). A malformed parameter schema raises `ValueError` when the spec is created. |
+| `src/handoff/install.py` | **done** | `setup` downloads the missing agent binaries and browser skill files, checks each against a pinned SHA-256, and puts them at the configured paths. |
+| `tests/test_install.py` | **done** | Hash check, unpacking and `setup`, with local files instead of the network. |
 | `src/handoff/hands.py` | **done** | Lowest layer. `run(binary, *args, timeout, cwd)` starts a program, captures stdout/stderr as UTF-8, and always returns a `RunResult` (`exit_code`, `error`, `stdout`, `stderr`) instead of raising. A missing binary or a timeout is reported in `error`. On timeout the whole process tree is killed with `taskkill`, so no orphan processes are left behind. |
 | `src/handoff/core/orchestrator.py` | **done** | The agent loop: send the user's text, run the requested tool calls, feed results back, repeat until the model answers in text. At most `max_tool_calls` (default 20) per `run()`; extra calls are refused, and the run stops if the model keeps asking. An empty reply ends the run with an error. |
 | `src/handoff/core/context.py` | **done** | Builds the system prompt: base rules, start time, detected environment, memory rules and memory snapshot. History stays with Gemini. |
@@ -118,25 +120,19 @@ python -m handoff
 
 Set your Gemini API key (`GEMINI_API_KEY`) first. It creates `workspace\` and `memory\` in the home folder (see "Configuration") if they are missing. To continue an earlier chat, pass the id printed on exit: `python -m handoff --id <id>`.
 
-The `agent-desktop` and `agent-browser` binaries are not in the repo. They live in `bin\` inside the home folder (`%USERPROFILE%\.handoff\bin` by default). Handoff fails at startup if either is missing:
-
-- `bin/agent-desktop-1.4.1.exe`, from its GitHub releases.
-- `bin/agent-browser-0.45.0.exe`, the `agent-browser-win32-x64.exe` asset of release `v0.45.0`.
-
-The browser tool's built-in guides (`skills get core`) are not inside the `.exe`. They come from the npm package of the same version (no Node needed):
+The `agent-desktop` and `agent-browser` binaries are not in the repo. Handoff downloads them for you:
 
 ```powershell
-$bin = "$HOME\.handoff\bin"
-New-Item -ItemType Directory -Force $bin
-curl.exe -L -o "$bin\agent-browser-0.45.0.exe" https://github.com/vercel-labs/agent-browser/releases/download/v0.45.0/agent-browser-win32-x64.exe
-curl.exe -L -o ab.tgz https://registry.npmjs.org/agent-browser/-/agent-browser-0.45.0.tgz
-tar -xzf ab.tgz package/skill-data
-Move-Item package/skill-data $bin
-Remove-Item ab.tgz, package -Recurse
-& "$bin\agent-browser-0.45.0.exe" skills get core
+python -m handoff setup
 ```
 
-With `skill-data` in `bin\`, the `.exe` uses it (confirmed on Windows)
+A normal start runs the same setup if either `.exe` is missing. It lists what it will download, asks first, and checks every download against a SHA-256 pinned in `install.py`. It installs:
+
+- `agent-desktop` 1.4.1 at `desktop_exe`
+- `agent-browser` 0.45.0 at `browser_exe`
+- the browser tool's guides (`skill-data\`) next to `browser_exe`
+
+Existing files are never replaced. To reinstall one, delete it and run setup again.
 
 The browser tool connects to a running Chromium-based browser (Edge or Chrome) on CDP port 9222 (`cdp_port`). Start the browser with `--remote-debugging-port=9222`, preferably with its own `--user-data-dir`, before using it.
 
