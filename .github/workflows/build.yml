@@ -80,10 +80,16 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with:
           name: handoff
+
+      - uses: actions/attest@v4
+        with:
+          subject-path: handoff-*.exe
 
       - name: Release
         run: >
