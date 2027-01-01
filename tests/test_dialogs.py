@@ -1,3 +1,6 @@
+import sys
+from types import SimpleNamespace
+
 import pytest
 from handoff.ui.dialogs import confirm
 
@@ -38,3 +41,12 @@ def test_bare_enter_asks_again(monkeypatch):
 
     assert confirm("write_file", {}) is True
     assert next(answers, None) is None
+
+
+def test_keys_typed_before_the_prompt_are_dropped(monkeypatch):
+    buffered = ["y", "\r"]
+    fake = SimpleNamespace(kbhit=lambda: bool(buffered), getwch=lambda: buffered.pop(0))
+    monkeypatch.setitem(sys.modules, "msvcrt", fake)
+    monkeypatch.setattr("builtins.input", lambda prompt="": "n" if not buffered else "y")
+
+    assert confirm("write_file", {}) is False

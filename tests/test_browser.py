@@ -195,3 +195,35 @@ def test_no_cdp_hint_when_cdp_is_off(monkeypatch, exe):
     monkeypatch.setattr(browser, "run", lambda *a, **k: RunResult(1, None, "", "CDP connection failed"))
 
     assert make_agent_browser(exe).run(args=["snapshot"]).error == "CDP connection failed"
+
+
+@pytest.mark.parametrize("args", [
+    ["--executable-path", "C:/x.exe", "open", "about:blank"],
+    ["open", "about:blank", "--executable-path=C:/x.exe"],
+    ["open", "https://example.com", "--init-script", "a.js"],
+    ["upload", "@e1", "C:/secret.txt"],
+    ["download", "@e1", "out.bin"],
+    ["cookies", "get"],
+    ["plugin", "add", "some-package"],
+    ["state", "save", "auth.json"],
+    ["screenshot", "C:/a.png"],
+    ["open", "FILE:///C:/Users"],
+    ["tab", "new", "javascript:alert(1)"],
+])
+def test_risky_commands_need_a_yes(calls, asked, exe, args):
+    assert not make_agent_browser(exe).run(args=args).ok
+    assert len(asked) == 1 and calls == []
+
+
+@pytest.mark.parametrize("args", [
+    ["open", "https://example.com"],
+    ["snapshot", "-i", "-d", "3"],
+    ["fill", "@e1", "hello"],
+    ["press", "--", "Enter"],
+    ["read", "--filter", "Install"],
+    ["close", "--all"],
+    ["skills", "get", "core"],
+])
+def test_browsing_does_not_ask(calls, asked, exe, args):
+    assert make_agent_browser(exe).run(args=args).ok
+    assert asked == []
