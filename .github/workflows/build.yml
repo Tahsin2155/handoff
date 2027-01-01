@@ -1,19 +1,46 @@
 name: build
 
 on:
+  pull_request:
+    branches: [main]
   push:
-    branches: [build]
+    branches: [main]
     tags: ['v*']
+  workflow_dispatch:   # "Run workflow" button: builds the exe without releasing
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
-  windows:
+  test:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]" pytest==9.2.0 rich==15.0.0
+      - run: pytest
+
+  build:
+    needs: test
+    if: github.ref_type == 'tag' || github.event_name == 'workflow_dispatch'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A tag does not belong to a branch, so check that its commit is in main.
+      - name: Check the tag is on main
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          if ($LASTEXITCODE -ne 0) {
+            throw "Tag $env:GITHUB_REF_NAME is on a commit that is not in main"
+          }
+
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -24,11 +51,8 @@ jobs:
             throw "Tag $env:GITHUB_REF_NAME does not match pyproject version $v"
           }
           "EXE=handoff-$v.exe" >> $env:GITHUB_ENV
-          "VERSION=$v" >> $env:GITHUB_ENV
 
-      - run: pip install -e ".[dev]"
-      - run: pytest
-      - run: pip install nuitka
+      - run: pip install -e . rich==15.0.0 nuitka==4.4.4
 
       - name: Build exe
         run: >
@@ -44,17 +68,28 @@ jobs:
       - name: Smoke test
         run: build\${{ env.EXE }} --help
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: handoff
           path: build/${{ env.EXE }}
           if-no-files-found: error
 
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: handoff
+
       - name: Release
-        if: github.ref_type == 'tag'
         run: >
-          gh release create $env:GITHUB_REF_NAME build\$env:EXE
-          --title "Handoff $env:VERSION"
+          gh release create "$GITHUB_REF_NAME" handoff-*.exe
+          --repo "$GITHUB_REPOSITORY" --verify-tag
+          --title "Handoff ${GITHUB_REF_NAME#v}"
           --notes "Windows only. Set GEMINI_API_KEY, then run the exe. On first run it asks to download agent-desktop and agent-browser."
           --generate-notes
         env:
