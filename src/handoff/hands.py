@@ -13,6 +13,7 @@ def run(binary:str, *args: str, timeout: float = 5.0, cwd: str | None = None)-> 
     try:
         p = subprocess.Popen(
             [binary, *args],
+            stdin=subprocess.DEVNULL,  # a child must never read what the user types
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             encoding="utf-8",

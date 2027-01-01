@@ -1,6 +1,7 @@
 from handoff.hands import run, RunResult
 from handoff.contract import Result, ToolSpec
 from pathlib import Path
+import re
 from handoff.helper_func import timeout_clamp, blocked_message
 from handoff.ui.dialogs import confirm
 
@@ -12,6 +13,33 @@ NOT_ALLOWED = (
     "Likely the user didn't click Allow in time. "
     "Don't try another way. Ask the user to click Allow, then retry once."
 )
+
+
+# Commands that only read or act on the open page. Anything else asks first.
+SAFE_COMMANDS = {
+    "open", "goto", "read", "snapshot", "click", "dblclick", "type", "fill", "press",
+    "keyboard", "hover", "focus", "check", "uncheck", "select", "drag", "scroll",
+    "scrollintoview", "wait", "get", "is", "find", "back", "forward", "reload", "tab",
+    "close", "skills", "-h", "--help",
+}
+SAFE_FLAGS = {
+    "--", "-h", "--help", "-i", "--interactive", "-c", "--compact", "-d", "--depth",
+    "-s", "--selector", "--outline", "--filter", "--all", "--json", "--by", "--name",
+    "--exact", "--text", "--url", "--load",
+}
+# URL schemes that reach local files, run script or open browser internals.
+UNSAFE_URL = re.compile(r"\s*(file|javascript|data|chrome|edge|view-source):", re.IGNORECASE)
+
+
+def needs_confirm(args: list[str]) -> bool:
+    if not args:
+        return False
+    if args[0] not in SAFE_COMMANDS:
+        return True
+    return any(
+        (arg.startswith("-") and arg not in SAFE_FLAGS) or UNSAFE_URL.match(arg)
+        for arg in args
+    )
 
 
 def cdp_hint(stderr: str) -> str:
@@ -43,28 +71,12 @@ def make_agent_browser(exe_path: str, cdp_port: int | None = None, default_timeo
 
     def agent_browser(args: list[str], timeout: float = default_timeout) -> Result:
 
-        RUNS_JS = {"eval", "batch", "--fn"}
-        if any(item in RUNS_JS for item in args):
-            js_args = [item for item in args if item in RUNS_JS]
+        if needs_confirm(args):
             if (answer := confirm(
                 "agent-browser",
                 {},
-                "agent-browser can execute JavaScript with this command. "
-                "Review the arguments carefully, as this may run code from the page or supplied scripts.\n"
-                f"JavaScript options: {', '.join(js_args)}\n"
-                f"Arguments: {' '.join(args)}\n\n"
-                "Allow JavaScript execution?",
-            )) is not True:
-                return Result(
-                    ok=False,
-                    error=blocked_message("agent-browser", answer)
-                )
-
-        if "chat" in args:
-            if (answer := confirm(
-                "agent-browser",
-                {},
-                "`chat` hands the instruction to another AI, which then controls the browser.\n"
+                "This agent-browser command can do more than browse: it may run code or "
+                "programs, read or write files, or use saved logins.\n"
                 f"Arguments: {' '.join(args)}\n\n"
                 "Allow it?",
             )) is not True:

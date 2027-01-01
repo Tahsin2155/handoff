@@ -1,3 +1,4 @@
+import subprocess
 """Tests for handoff.hands.run.
 
 Every test launches a tiny Python program with sys.executable, so no external
@@ -113,3 +114,10 @@ def test_timeout_kills_grandchild(tmp_path):
     assert started.exists(), "setup too slow: the grandchild never started"
     time.sleep(3)  # the grandchild would have written `marker` by now
     assert not marker.exists(), "grandchild survived the timeout"
+
+
+def test_a_child_cannot_read_the_users_input():
+    code = "from handoff.hands import run; import sys; print(repr(run(sys.executable, '-c', 'print(input())').stdout))"
+    done = subprocess.run([sys.executable, "-c", code], input="typed by user\n", capture_output=True, text=True)
+
+    assert done.stdout.strip() == "''"
