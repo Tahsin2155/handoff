@@ -17,6 +17,8 @@ Handoff acts on your real computer.
 
 ## Get started
 
+Download `handoff-<version>.exe` from [Releases](https://github.com/tahsin2155/handoff/releases), set `GEMINI_API_KEY` and run it. To run from source instead:
+
 You need Windows, Python 3.11 or newer (developed on 3.12) and a Gemini API key.
 
 ```powershell

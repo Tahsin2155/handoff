@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "handoff"
-version = "2.0.0"
+version = "2.0.1"
 description = "A terminal AI agent for Windows"
 
 dependencies = ["google-genai==3.12.0", "rich"]
